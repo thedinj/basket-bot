@@ -134,13 +134,20 @@ const RecipesPageContent: React.FC = () => {
                 for (let i = 0; i < (data.ingredients ?? []).length; i++) {
                     const ing = data.ingredients![i];
                     const qty = ing.qty.trim() ? parseFloat(ing.qty.trim()) : null;
+                    const shoppingQty = ing.shoppingQty ?? null;
                     await addIngredient.mutateAsync({
                         recipeId: recipe.id,
                         name: ing.name,
+                        shoppingName: ing.shoppingName?.trim() || null,
                         qty: Number.isNaN(qty) ? null : qty,
+                        shoppingQty,
                         unitId: ing.unitId,
+                        // Same rule as the editor: a shopping unit only means something
+                        // alongside a shopping quantity.
+                        shoppingUnitId: shoppingQty ? (ing.shoppingUnitId ?? null) : null,
                         sortOrder: i,
                         excluded: ing.excluded,
+                        isUnsure: !!ing.isUnsure,
                     });
                 }
                 pendingImportScrollId.current = recipe.id;
