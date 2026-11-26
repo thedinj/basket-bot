@@ -102,6 +102,8 @@ const TidyUpContent: React.FC<{ onClose: () => void; storeId: string | null }> =
     // refetches.
     const [resolvedKeys, setResolvedKeys] = useState<ReadonlySet<string>>(new Set());
     const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(new Set());
+    // A bulk repair in flight: how far through its list it is. Locks the other bulk buttons.
+    const [bulk, setBulk] = useState<{ done: number; total: number } | null>(null);
 
     const scopeStore = report.stores.find((store) => store.id === scopeStoreId) ?? null;
 
@@ -211,42 +213,68 @@ const TidyUpContent: React.FC<{ onClose: () => void; storeId: string | null }> =
         }
     };
 
+    const isRepairable = (s: TidySuggestion) => buildTidyFix(s, draftFor(s)).ok;
+
     /**
-     * Repairs a group in order, as each card currently reads. A suggestion about an item an
+     * Repairs a list in order, as each card currently reads. A suggestion about an item an
      * earlier repair in the same run already merged or renamed is skipped rather than applied
-     * to a row that may be gone; it comes back on the next report if it still applies.
+     * to a row that may be gone; it comes back on the next report if it still applies. Stops at
+     * the first failure, which the global mutation handler has already reported.
      */
-    const repairAll = async (group: Group) => {
+    const repairAll = async (list: TidySuggestion[]) => {
+        const queue = list.filter(isRepairable);
         const touched = new Set<string>();
-        for (const s of group.suggestions) {
-            const ids = suggestionItemIds(s);
-            if (ids.some((id) => touched.has(id))) continue;
-            if (!(await repair(s))) {
-                if (!buildTidyFix(s, draftFor(s)).ok) continue;
-                break;
+        setBulk({ done: 0, total: queue.length });
+        try {
+            for (const [index, s] of queue.entries()) {
+                const ids = suggestionItemIds(s);
+                if (!ids.some((id) => touched.has(id))) {
+                    if (!(await repair(s))) break;
+                    ids.forEach((id) => touched.add(id));
+                }
+                setBulk({ done: index + 1, total: queue.length });
             }
-            ids.forEach((id) => touched.add(id));
+        } finally {
+            setBulk(null);
         }
     };
 
     const renderGroup = (group: Group, kind: "store" | "recipe") => {
-        const repairable = group.suggestions.filter((s) => buildTidyFix(s, draftFor(s)).ok);
-        const groupBusy = group.suggestions.some((s) => busyKeys.has(s.key));
+        const repairable = group.suggestions.filter(isRepairable);
+        const repairableAi = repairable.filter((s) => s.source === "ai");
+        // "Repair AI" only earns a button when it differs from "Repair all".
+        const showAll = repairable.length > 1;
+        const showAi = repairableAi.length > 0 && repairableAi.length < repairable.length;
+        const groupBusy = bulk !== null || group.suggestions.some((s) => busyKeys.has(s.key));
         return (
             <section key={group.id} className="tidy-group" aria-label={group.label}>
                 <h2 className="ruled-label tidy-group__label">
                     {kind === "recipe" ? `Recipe · ${group.label}` : group.label}
                     <span className="ruled-label__count">{group.suggestions.length}</span>
                 </h2>
-                {repairable.length > 1 && (
-                    <button
-                        type="button"
-                        className="form-field__action form-field__action--standalone tidy-group__bulk"
-                        onClick={() => repairAll(group)}
-                        disabled={groupBusy}
-                    >
-                        Repair all {repairable.length}
-                    </button>
+                {(showAll || showAi) && (
+                    <div className="tidy-group__bulk">
+                        {showAll && (
+                            <button
+                                type="button"
+                                className="form-field__action form-field__action--standalone"
+                                onClick={() => repairAll(repairable)}
+                                disabled={groupBusy}
+                            >
+                                Repair all {repairable.length}
+                            </button>
+                        )}
+                        {showAi && (
+                            <button
+                                type="button"
+                                className="form-field__action form-field__action--standalone"
+                                onClick={() => repairAll(repairableAi)}
+                                disabled={groupBusy}
+                            >
+                                Repair AI {repairableAi.length}
+                            </button>
+                        )}
+                    </div>
                 )}
                 <div className="tidy-group__cards">
                     {group.suggestions.map((s) => (
@@ -285,12 +313,19 @@ const TidyUpContent: React.FC<{ onClose: () => void; storeId: string | null }> =
         </li>
     );
 
+    const tabGroups = tab === "items" ? itemGroups : tab === "recipes" ? recipeGroups : [];
+    const tabAi = tabGroups
+        .flatMap((group) => group.suggestions)
+        .filter((s) => s.source === "ai" && isRepairable(s));
+
     const totalAnomalies = itemCount + recipeCount;
-    const status = scan.isRunning
-        ? scanStatus(scan.progress, scan.isStopping)
-        : totalAnomalies === 0
-          ? "No anomalies detected."
-          : `${anomalyCount(totalAnomalies)} detected.`;
+    const status = bulk
+        ? `Applying repairs · ${bulk.done} / ${bulk.total}`
+        : scan.isRunning
+          ? scanStatus(scan.progress, scan.isStopping)
+          : totalAnomalies === 0
+            ? "No anomalies detected."
+            : `${anomalyCount(totalAnomalies)} detected.`;
 
     return (
         <RefreshConfig queryKeys={[queryKeys.tidy.report()]}>
@@ -366,6 +401,18 @@ const TidyUpContent: React.FC<{ onClose: () => void; storeId: string | null }> =
                                 <p className="form-field__hint">
                                     {scanSummary(scan.results, scan.error)}
                                 </p>
+                                {!scan.isRunning && tabAi.length > 0 && (
+                                    <button
+                                        type="button"
+                                        className="form-field__action form-field__action--standalone tidy-scan__accept"
+                                        onClick={() => repairAll(tabAi)}
+                                        disabled={bulk !== null}
+                                    >
+                                        {tabAi.length === 1
+                                            ? "Repair the 1 AI finding"
+                                            : `Repair all ${tabAi.length} AI findings`}
+                                    </button>
+                                )}
                             </section>
                         </>
                     )}
