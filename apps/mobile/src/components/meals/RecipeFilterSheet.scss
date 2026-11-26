@@ -241,11 +241,59 @@
         font-style: italic;
     }
 
-    // ── Toggle rows ────────────────────────────────────────────────────────────
-    // A .form-control box holding an IonToggle whose fixed label names what "on" does
-    // (theme/forms.scss styles the toggle), on the gutter.
-    &__toggle-row {
+    // "Untagged" is a filter, not a tag, so it wears the preset-chip frame with a dashed
+    // hairline. Its 28px height lines it up with the md tag chips beside it.
+    &__untagged {
+        height: 28px;
+        border-style: dashed;
+    }
+
+    // The trailing count on a "missing" option: Barlow, tabular, a step quieter than the label.
+    &__count {
+        margin-inline-start: 6px;
+        font-variant-numeric: tabular-nums;
+        font-weight: 500;
+        opacity: 0.7;
+    }
+
+    // ── Segmented rows ─────────────────────────────────────────────────────────
+    // Label on the gutter, the Any / Has / Missing track ending on it. The track is the
+    // any/all switch's frame; its buttons share the width. If the row gets too narrow, the
+    // track wraps under the label instead of squeezing.
+    &__segments {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
         padding: 0 16px 14px;
+    }
+
+    &__segment-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 12px;
+    }
+
+    &__segment-label {
+        font-size: 0.8125rem;
+        font-weight: 500;
+        color: var(--ion-color-medium);
+    }
+
+    &__segment {
+        display: flex;
+        box-sizing: border-box;
+        height: 32px;
+        padding: 2px;
+        border: 1px solid var(--ion-color-step-200);
+        border-radius: 8px;
+        background: var(--ion-color-step-50);
+
+        .recipe-filter-sheet__mode-btn {
+            justify-content: center;
+            white-space: nowrap;
+        }
     }
 
     // ── Footer ─────────────────────────────────────────────────────────────────

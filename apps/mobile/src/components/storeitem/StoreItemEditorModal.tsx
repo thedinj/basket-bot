@@ -11,6 +11,7 @@ import { Controller, useForm } from "react-hook-form";
 import { useCreateItem, useDeleteItem, useUpdateItem } from "../../db/hooks";
 import { useToast } from "../../hooks/useToast";
 import { DestructiveAction } from "../shared/DestructiveAction";
+import { FavoriteToggleButton } from "../shared/FavoriteToggleButton";
 import { FormField } from "../shared/FormField";
 import ItemInfoModal from "../shared/ItemInfoModal";
 import { ItemNameAndLocationFields } from "../shared/ItemNameAndLocationFields";
@@ -146,13 +147,21 @@ export const StoreItemEditorModal: React.FC<StoreItemEditorModalProps> = ({
                 closeDisabled={isPending}
                 actions={
                     editingItem && (
-                        <IonButton
-                            onClick={() => setIsInfoOpen(true)}
-                            disabled={isPending}
-                            aria-label="Item info"
-                        >
-                            <IonIcon slot="icon-only" icon={informationCircleOutline} />
-                        </IonButton>
+                        <>
+                            <IonButton
+                                onClick={() => setIsInfoOpen(true)}
+                                disabled={isPending}
+                                aria-label="Item info"
+                            >
+                                <IonIcon slot="icon-only" icon={informationCircleOutline} />
+                            </IonButton>
+                            <FavoriteToggleButton
+                                storeId={storeId}
+                                storeItemId={editingItem.id}
+                                initialIsFavorite={editingItem.isFavorite}
+                                disabled={isPending}
+                            />
+                        </>
                     )
                 }
             />

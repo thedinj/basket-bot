@@ -1,4 +1,4 @@
-import type { RecipeTag } from "@basket-bot/core";
+import type { RecipeTag, RecipeWithDetails } from "@basket-bot/core";
 import {
     IonButton,
     IonContent,
@@ -6,11 +6,12 @@ import {
     IonModal,
     IonPage,
     IonSpinner,
-    IonToggle,
     IonToolbar,
 } from "@ionic/react";
+import { useMemo } from "react";
 import {
     ALL_FILTER_SECTIONS,
+    countRecipeGaps,
     DEFAULT_SORT,
     type RecipeFilterSection,
     type RecipeFilters,
@@ -24,7 +25,8 @@ interface RecipeFilterSheetProps {
     isOpen: boolean;
     filters: RecipeFilters;
     allTags: RecipeTag[];
-    hasPoolExcludedRecipes: boolean;
+    /** The recipes the sheet filters, used only to count what each "missing" option selects. */
+    recipes: RecipeWithDetails[];
     onFiltersChange: (f: RecipeFilters) => void;
     onReset: () => void;
     /** Omit both to open the sheet without a "sort" section — there is no list behind it. */
@@ -41,16 +43,57 @@ const SORT_FIELDS: { value: RecipeSort["by"]; label: string }[] = [
     { value: "cookTime", label: "Cook time" },
     { value: "ingredientCount", label: "Ingredients" },
     { value: "dateAdded", label: "Date added" },
+    { value: "updatedAt", label: "Last edited" },
 ];
 
 const TIME_PRESETS = [15, 30, 60] as const;
+
+/** A trailing count on a chip or segment: how many recipes that option alone selects. */
+const OptionCount: React.FC<{ count?: number }> = ({ count }) =>
+    count === undefined ? null : <span className="recipe-filter-sheet__count">{count}</span>;
+
+type SegmentOption<T extends string> = { value: T; label: string; count?: number };
+
+/**
+ * One row of a mutually exclusive choice (Any / Has / Missing): the tag any/all switch's
+ * pressed-lilac track, stretched to fill the row.
+ */
+const SegmentedFilter = <T extends string>({
+    label,
+    value,
+    options,
+    onChange,
+}: {
+    label: string;
+    value: T;
+    options: SegmentOption<T>[];
+    onChange: (value: T) => void;
+}): React.ReactElement => (
+    <div className="recipe-filter-sheet__segment-row">
+        <span className="recipe-filter-sheet__segment-label">{label}</span>
+        <div className="recipe-filter-sheet__segment" role="group" aria-label={label}>
+            {options.map((o) => (
+                <button
+                    key={o.value}
+                    type="button"
+                    className="recipe-filter-sheet__mode-btn"
+                    aria-pressed={value === o.value}
+                    onClick={() => onChange(o.value)}
+                >
+                    {o.label}
+                    <OptionCount count={o.count} />
+                </button>
+            ))}
+        </div>
+    </div>
+);
 
 const RecipeFilterSheet: React.FC<RecipeFilterSheetProps> = ({
     isOpen,
     filters,
     sort,
     allTags,
-    hasPoolExcludedRecipes,
+    recipes,
     onFiltersChange,
     onSortChange,
     onReset,
@@ -60,16 +103,31 @@ const RecipeFilterSheet: React.FC<RecipeFilterSheetProps> = ({
     primaryAction,
 }) => {
     const setTagMode = (m: "any" | "all") => onFiltersChange({ ...filters, tagMode: m });
+    // "Untagged" and specific tags select disjoint sets, as do "Unknown" and a max time, so
+    // turning one on turns the other off rather than combining them into an empty result.
     const toggleTag = (id: string) => {
         const next = new Set(filters.tagIds);
         if (next.has(id)) next.delete(id);
         else next.add(id);
-        onFiltersChange({ ...filters, tagIds: next });
+        onFiltersChange({ ...filters, tagIds: next, untagged: false });
     };
+    const toggleUntagged = () =>
+        onFiltersChange({ ...filters, untagged: !filters.untagged, tagIds: new Set() });
     const setMaxTime = (v: number | null) =>
-        onFiltersChange({ ...filters, maxCookingTimeMinutes: v });
-    const setInPool = (v: boolean) => onFiltersChange({ ...filters, inPoolOnly: v });
-    const setHasSteps = (v: boolean) => onFiltersChange({ ...filters, hasSteps: v });
+        onFiltersChange({
+            ...filters,
+            maxCookingTimeMinutes: v,
+            cookTimeUnknown: v === null ? filters.cookTimeUnknown : false,
+        });
+    const toggleUnknownTime = () =>
+        onFiltersChange({
+            ...filters,
+            cookTimeUnknown: !filters.cookTimeUnknown,
+            maxCookingTimeMinutes: null,
+        });
+    const set = <K extends keyof RecipeFilters>(key: K, value: RecipeFilters[K]) =>
+        onFiltersChange({ ...filters, [key]: value });
+    const gaps = useMemo(() => countRecipeGaps(recipes), [recipes]);
     const effectiveSort = sort ?? DEFAULT_SORT;
     const setSortBy = (by: RecipeSort["by"]) => onSortChange?.({ ...effectiveSort, by });
     const toggleDir = () =>
@@ -155,11 +213,29 @@ const RecipeFilterSheet: React.FC<RecipeFilterSheetProps> = ({
                                             ≤{t}m
                                         </button>
                                     ))}
-                                    {filters.maxCookingTimeMinutes !== null && (
+                                    {shows("timeUnknown") && (
+                                        <button
+                                            type="button"
+                                            className="preset-chip"
+                                            aria-pressed={filters.cookTimeUnknown}
+                                            onClick={toggleUnknownTime}
+                                        >
+                                            Unknown
+                                            <OptionCount count={gaps.cookTimeUnknown} />
+                                        </button>
+                                    )}
+                                    {(filters.maxCookingTimeMinutes !== null ||
+                                        filters.cookTimeUnknown) && (
                                         <button
                                             type="button"
                                             className="recipe-filter-sheet__time-clear"
-                                            onClick={() => setMaxTime(null)}
+                                            onClick={() =>
+                                                onFiltersChange({
+                                                    ...filters,
+                                                    maxCookingTimeMinutes: null,
+                                                    cookTimeUnknown: false,
+                                                })
+                                            }
                                         >
                                             Any
                                         </button>
@@ -231,6 +307,17 @@ const RecipeFilterSheet: React.FC<RecipeFilterSheetProps> = ({
                             </div>
                             {allTags.length > 0 ? (
                                 <div className="recipe-filter-sheet__tags">
+                                    {shows("untagged") && (
+                                        <button
+                                            type="button"
+                                            className="preset-chip recipe-filter-sheet__untagged"
+                                            aria-pressed={filters.untagged}
+                                            onClick={toggleUntagged}
+                                        >
+                                            Untagged
+                                            <OptionCount count={gaps.untagged} />
+                                        </button>
+                                    )}
                                     {allTags.map((tag) => (
                                         <button
                                             key={tag.id}
@@ -257,44 +344,91 @@ const RecipeFilterSheet: React.FC<RecipeFilterSheetProps> = ({
                         </div>
                     )}
 
-                    {/* ── Pool filter ───────────────────────────────────────────── */}
-                    {shows("pool") && hasPoolExcludedRecipes && (
+                    {/* ── Randomizer pool ───────────────────────────────────────── */}
+                    {shows("pool") && (
                         <div className="recipe-filter-sheet__section">
                             <p className="form-field__label recipe-filter-sheet__section-label">
-                                Randomizer pool
+                                Randomizer
                             </p>
-                            <div className="recipe-filter-sheet__toggle-row">
-                                <div className="form-control">
-                                    <IonToggle
-                                        labelPlacement="start"
-                                        justify="space-between"
-                                        checked={filters.inPoolOnly}
-                                        onIonChange={(e) => setInPool(e.detail.checked)}
-                                    >
-                                        In-pool recipes only
-                                    </IonToggle>
-                                </div>
+                            <div className="recipe-filter-sheet__segments">
+                                <SegmentedFilter
+                                    label="Pool"
+                                    value={filters.pool}
+                                    onChange={(v) => set("pool", v)}
+                                    options={[
+                                        { value: "any", label: "Any" },
+                                        { value: "in", label: "In pool" },
+                                        {
+                                            value: "excluded",
+                                            label: "Excluded",
+                                            count: gaps.poolExcluded,
+                                        },
+                                    ]}
+                                />
                             </div>
                         </div>
                     )}
 
-                    {/* ── Has steps ─────────────────────────────────────────────── */}
-                    {shows("steps") && (
+                    {/* ── Completeness ──────────────────────────────────────────── */}
+                    {(shows("steps") || shows("source") || shows("ingredients")) && (
                         <div className="recipe-filter-sheet__section">
                             <p className="form-field__label recipe-filter-sheet__section-label">
-                                Instructions
+                                Details
                             </p>
-                            <div className="recipe-filter-sheet__toggle-row">
-                                <div className="form-control">
-                                    <IonToggle
-                                        labelPlacement="start"
-                                        justify="space-between"
-                                        checked={filters.hasSteps}
-                                        onIonChange={(e) => setHasSteps(e.detail.checked)}
-                                    >
-                                        Recipes with instructions only
-                                    </IonToggle>
-                                </div>
+                            <div className="recipe-filter-sheet__segments">
+                                {shows("steps") && (
+                                    <SegmentedFilter
+                                        label="Instructions"
+                                        value={filters.steps}
+                                        onChange={(v) => set("steps", v)}
+                                        options={[
+                                            { value: "any", label: "Any" },
+                                            { value: "yes", label: "Has" },
+                                            {
+                                                value: "no",
+                                                label: "Missing",
+                                                count: gaps.stepsMissing,
+                                            },
+                                        ]}
+                                    />
+                                )}
+                                {shows("source") && (
+                                    <SegmentedFilter
+                                        label="Source"
+                                        value={filters.source}
+                                        onChange={(v) => set("source", v)}
+                                        options={[
+                                            { value: "any", label: "Any" },
+                                            { value: "yes", label: "Has" },
+                                            {
+                                                value: "no",
+                                                label: "Missing",
+                                                count: gaps.sourceMissing,
+                                            },
+                                        ]}
+                                    />
+                                )}
+                                {shows("ingredients") && (
+                                    <SegmentedFilter
+                                        label="Ingredients"
+                                        value={filters.ingredients}
+                                        onChange={(v) => set("ingredients", v)}
+                                        options={[
+                                            { value: "any", label: "Any" },
+                                            { value: "yes", label: "Has" },
+                                            {
+                                                value: "none",
+                                                label: "None",
+                                                count: gaps.ingredientsNone,
+                                            },
+                                            {
+                                                value: "unsure",
+                                                label: "Unsure",
+                                                count: gaps.ingredientsUnsure,
+                                            },
+                                        ]}
+                                    />
+                                )}
                             </div>
                         </div>
                     )}

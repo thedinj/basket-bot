@@ -23,6 +23,7 @@ import {
 } from "../../db/hooks";
 import { isCurrentlySnoozed } from "../../utils/dateUtils";
 import { DestructiveAction } from "../shared/DestructiveAction";
+import { FavoriteToggleButton } from "../shared/FavoriteToggleButton";
 import ItemInfoModal from "../shared/ItemInfoModal";
 import { ModalHeader } from "../shared/ModalHeader";
 import { ItemEditorProvider } from "./ItemEditorContext";
@@ -233,12 +234,22 @@ export const ItemEditorModal = ({ storeId }: ItemEditorModalProps) => {
                 onClose={closeItemModal}
                 actions={
                     editingItem && (
-                        <IonButton
-                            onClick={() => setIsInfoOpen(true)}
-                            aria-label={isIdea ? "Idea info" : "Item info"}
-                        >
-                            <IonIcon slot="icon-only" icon={informationCircleOutline} />
-                        </IonButton>
+                        <>
+                            <IonButton
+                                onClick={() => setIsInfoOpen(true)}
+                                aria-label={isIdea ? "Idea info" : "Item info"}
+                            >
+                                <IonIcon slot="icon-only" icon={informationCircleOutline} />
+                            </IonButton>
+                            {/* Ideas have no store item to favorite. */}
+                            {!isIdea && editingItem.storeItemId && (
+                                <FavoriteToggleButton
+                                    storeId={effectiveStoreId}
+                                    storeItemId={editingItem.storeItemId}
+                                    initialIsFavorite={editingItem.isFavorite ?? false}
+                                />
+                            )}
+                        </>
                     )
                 }
             />

@@ -6,7 +6,8 @@ type ModalHeaderProps = {
     title: ReactNode;
     onClose: () => void;
     closeDisabled?: boolean;
-    /** Extra icon buttons before Close (an info button). Navigation only: never a delete. */
+    /** Extra icon buttons before Close (an info button, a favorite star). Navigation or a
+     * harmless toggle only: never a delete. */
     actions?: ReactNode;
     /** Something before the title (a mode toggle, a decorative glyph), in the start slot. */
     start?: ReactNode;

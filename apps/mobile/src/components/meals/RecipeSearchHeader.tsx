@@ -3,8 +3,7 @@ import { filterOutline } from "ionicons/icons";
 import pluralize from "pluralize";
 import {
     ALL_FILTER_SECTIONS,
-    DEFAULT_SORT,
-    countActiveFilters,
+    describeActiveFilters,
     type RecipeFilterSection,
     type RecipeFilters,
     type RecipeSort,
@@ -18,13 +17,6 @@ const ChipX: React.FC = () => (
         ×
     </span>
 );
-
-const SORT_LABELS: Record<RecipeSort["by"], string> = {
-    name: "Name",
-    cookTime: "Time",
-    ingredientCount: "Ingr.",
-    dateAdded: "Added",
-};
 
 interface RecipeSearchHeaderProps {
     query: string;
@@ -52,8 +44,8 @@ const RecipeSearchHeader: React.FC<RecipeSearchHeaderProps> = ({
     sections = ALL_FILTER_SECTIONS,
 }) => {
     // A pinned filter has no chip: tapping one to clear it would be a no-op.
-    const shows = (section: RecipeFilterSection) => sections.includes(section);
-    const activeFilterCount = countActiveFilters(filters, sort, sections);
+    const chips = describeActiveFilters(filters, sort, sections);
+    const activeFilterCount = chips.length;
     const noun = pluralize("recipe", resultCount);
     const placeholder =
         activeFilterCount > 0
@@ -86,59 +78,22 @@ const RecipeSearchHeader: React.FC<RecipeSearchHeaderProps> = ({
             {activeFilterCount > 0 && (
                 <div className="meals-filter-row">
                     <div className="meals-active-filters">
-                        {shows("time") && filters.maxCookingTimeMinutes !== null && (
+                        {chips.map((chip) => (
                             <button
+                                key={chip.key}
                                 type="button"
-                                className="meals-active-chip"
+                                className={`meals-active-chip${chip.kind === "sort" ? " meals-active-chip--sort" : ""}`}
                                 onClick={() =>
-                                    onFiltersChange({ ...filters, maxCookingTimeMinutes: null })
+                                    chip.kind === "sort"
+                                        ? onSortChange(chip.cleared)
+                                        : onFiltersChange(chip.cleared)
                                 }
+                                aria-label={`Clear filter: ${chip.label}`}
                             >
-                                ≤ {filters.maxCookingTimeMinutes} min
+                                {chip.label}
                                 <ChipX />
                             </button>
-                        )}
-                        {shows("tags") && filters.tagIds.size > 0 && (
-                            <button
-                                type="button"
-                                className="meals-active-chip"
-                                onClick={() => onFiltersChange({ ...filters, tagIds: new Set() })}
-                            >
-                                {filters.tagIds.size} {pluralize("tag", filters.tagIds.size)}
-                                <ChipX />
-                            </button>
-                        )}
-                        {shows("pool") && filters.inPoolOnly && (
-                            <button
-                                type="button"
-                                className="meals-active-chip"
-                                onClick={() => onFiltersChange({ ...filters, inPoolOnly: false })}
-                            >
-                                In pool
-                                <ChipX />
-                            </button>
-                        )}
-                        {shows("steps") && filters.hasSteps && (
-                            <button
-                                type="button"
-                                className="meals-active-chip"
-                                onClick={() => onFiltersChange({ ...filters, hasSteps: false })}
-                            >
-                                Has steps
-                                <ChipX />
-                            </button>
-                        )}
-                        {shows("sort") &&
-                            (sort.by !== DEFAULT_SORT.by || sort.dir !== DEFAULT_SORT.dir) && (
-                                <button
-                                    type="button"
-                                    className="meals-active-chip meals-active-chip--sort"
-                                    onClick={() => onSortChange(DEFAULT_SORT)}
-                                >
-                                    {SORT_LABELS[sort.by]} {sort.dir === "asc" ? "↑" : "↓"}
-                                    <ChipX />
-                                </button>
-                            )}
+                        ))}
                     </div>
                     <button
                         type="button"

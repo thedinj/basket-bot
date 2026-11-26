@@ -29,10 +29,10 @@ import "./RecipePickerModal.scss";
  * the filters the plan persists and the server rerolls against.
  *
  * The planner only ever draws from the randomizer pool (the server's own candidate query
- * requires `isPoolExcluded IS NULL`), so `inPoolOnly` is pinned on here and the "pool"
+ * requires `isPoolExcluded IS NULL`), so `pool: "in"` is pinned here and the "pool"
  * section is never offered — otherwise the picker would list recipes no plan can use.
  */
-const poolOnly = (f: RecipeFilters): RecipeFilters => ({ ...f, inPoolOnly: true });
+const poolOnly = (f: RecipeFilters): RecipeFilters => ({ ...f, pool: "in" });
 
 interface RecipePickerModalProps {
     isOpen: boolean;
@@ -78,7 +78,7 @@ const RecipePickerModal: React.FC<RecipePickerModalProps> = ({
                 (r) =>
                     r.isPoolExcluded &&
                     matchesRecipeSearchFuzzy(r, query) &&
-                    matchesRecipeFilters(r, { ...filters, inPoolOnly: false })
+                    matchesRecipeFilters(r, { ...filters, pool: "any" })
             ).length,
         [recipes, query, filters]
     );
@@ -165,7 +165,7 @@ const RecipePickerModal: React.FC<RecipePickerModalProps> = ({
                 filters={filters}
                 sort={sort}
                 allTags={allTags}
-                hasPoolExcludedRecipes={false}
+                recipes={recipes}
                 onFiltersChange={(next) => setFilters(poolOnly(next))}
                 onSortChange={setSort}
                 onReset={() => setFilters(poolOnly(DEFAULT_FILTERS))}

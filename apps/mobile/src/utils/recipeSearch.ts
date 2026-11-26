@@ -13,44 +13,77 @@ import { normalizeForSearch } from "./stringUtils";
  * encoded here, so the client and the server now select the same candidate set.
  */
 
+/** A tri-state filter on whether a recipe has something: don't care, must have, must lack. */
+export type Presence = "any" | "yes" | "no";
+
 export interface RecipeFilters {
     tagIds: Set<string>;
+    /** Only recipes with no tags at all. Never combined with `tagIds` — the setters clear one. */
+    untagged: boolean;
     tagMode: "any" | "all";
     maxCookingTimeMinutes: number | null;
-    inPoolOnly: boolean;
-    hasSteps: boolean;
+    /** Only recipes with no cook time. Never combined with `maxCookingTimeMinutes`. */
+    cookTimeUnknown: boolean;
+    pool: "any" | "in" | "excluded";
+    steps: Presence;
+    /** "yes" means a non-blank `source` or `sourceUrl`. */
+    source: Presence;
+    /** "unsure" means at least one non-excluded ingredient flagged `isUnsure`. */
+    ingredients: "any" | "yes" | "none" | "unsure";
 }
 
 export interface RecipeSort {
-    by: "name" | "cookTime" | "ingredientCount" | "dateAdded";
+    by: "name" | "cookTime" | "ingredientCount" | "dateAdded" | "updatedAt";
     dir: "asc" | "desc";
 }
 
 export const DEFAULT_FILTERS: RecipeFilters = {
     tagIds: new Set(),
+    untagged: false,
     tagMode: "any",
     maxCookingTimeMinutes: null,
-    inPoolOnly: false,
-    hasSteps: false,
+    cookTimeUnknown: false,
+    pool: "any",
+    steps: "any",
+    source: "any",
+    ingredients: "any",
 };
 
 export const DEFAULT_SORT: RecipeSort = { by: "name", dir: "asc" };
 
 /**
  * The filter controls a surface chooses to offer. A surface that pins a filter (the meal
- * planner pins `inPoolOnly`, and `tagMode` because a plan slot can't persist it) leaves that
+ * planner pins `pool`, and `tagMode` because a plan slot can't persist it) leaves that
  * section out, which also suppresses its active-filter chip — a chip for a filter the user
  * can't change would do nothing when tapped.
+ *
+ * `untagged` and `timeUnknown` are options *within* the tags and time sections, listed
+ * separately because the meal-plan wizard persists its slot filters server-side and the
+ * server's reroll can express neither of them.
  */
-export type RecipeFilterSection = "sort" | "time" | "tags" | "tagMode" | "pool" | "steps";
+export type RecipeFilterSection =
+    | "sort"
+    | "time"
+    | "timeUnknown"
+    | "tags"
+    | "untagged"
+    | "tagMode"
+    | "pool"
+    | "steps"
+    | "source"
+    | "ingredients";
 
 export const ALL_FILTER_SECTIONS: readonly RecipeFilterSection[] = [
     "sort",
     "time",
+    "timeUnknown",
     "tags",
+    "untagged",
     "tagMode",
     "pool",
     "steps",
+    "source",
+    "ingredients",
 ];
 
 /** The meal-plan wizard's persisted per-slot filter shape (`planSlotSchema`). */
@@ -74,12 +107,23 @@ const MIN_FUZZY_TOKEN_LENGTH = 3;
 type SearchableRecipe = Pick<RecipeWithDetails, "name" | "source">;
 type FilterableRecipe = Pick<
     RecipeWithDetails,
-    "tags" | "cookingTimeMinutes" | "isPoolExcluded" | "steps"
+    | "tags"
+    | "cookingTimeMinutes"
+    | "isPoolExcluded"
+    | "steps"
+    | "source"
+    | "sourceUrl"
+    | "ingredients"
 >;
 type SortableRecipe = Pick<
     RecipeWithDetails,
-    "name" | "cookingTimeMinutes" | "ingredients" | "createdAt"
+    "name" | "cookingTimeMinutes" | "ingredients" | "createdAt" | "updatedAt"
 >;
+
+const hasText = (value: string | null | undefined): boolean => !!value?.trim();
+
+const matchesPresence = (presence: Presence, has: boolean): boolean =>
+    presence === "any" || (presence === "yes") === has;
 
 function tokenize(value: string): string[] {
     return normalizeForSearch(value).split(" ").filter(Boolean);
@@ -133,6 +177,7 @@ export function matchesRecipeSearchFuzzy(recipe: SearchableRecipe, query: string
 }
 
 export function matchesRecipeFilters(recipe: FilterableRecipe, filters: RecipeFilters): boolean {
+    if (filters.untagged && recipe.tags.length > 0) return false;
     if (filters.tagIds.size > 0) {
         const matchesTags =
             filters.tagMode === "any"
@@ -148,12 +193,50 @@ export function matchesRecipeFilters(recipe: FilterableRecipe, filters: RecipeFi
         if (recipe.cookingTimeMinutes === null) return false;
         if (recipe.cookingTimeMinutes > filters.maxCookingTimeMinutes) return false;
     }
+    if (filters.cookTimeUnknown && recipe.cookingTimeMinutes !== null) return false;
 
-    if (filters.inPoolOnly && recipe.isPoolExcluded) return false;
-    if (filters.hasSteps && !recipe.steps?.trim()) return false;
+    if (filters.pool === "in" && recipe.isPoolExcluded) return false;
+    if (filters.pool === "excluded" && !recipe.isPoolExcluded) return false;
+
+    if (!matchesPresence(filters.steps, hasText(recipe.steps))) return false;
+    if (!matchesPresence(filters.source, hasText(recipe.source) || hasText(recipe.sourceUrl)))
+        return false;
+
+    switch (filters.ingredients) {
+        case "yes":
+            if (recipe.ingredients.length === 0) return false;
+            break;
+        case "none":
+            if (recipe.ingredients.length > 0) return false;
+            break;
+        case "unsure":
+            if (!recipe.ingredients.some((i) => !i.excluded && i.isUnsure)) return false;
+            break;
+    }
 
     return true;
 }
+
+/**
+ * How many recipes each "something is missing" option would select on its own, out of the
+ * whole list, so the sheet can show how much cleanup is left before the user taps. Built on
+ * `matchesRecipeFilters` itself so a count can never disagree with what its option selects.
+ */
+export function countRecipeGaps(recipes: FilterableRecipe[]) {
+    const count = (overrides: Partial<RecipeFilters>) =>
+        recipes.filter((r) => matchesRecipeFilters(r, { ...DEFAULT_FILTERS, ...overrides })).length;
+    return {
+        untagged: count({ untagged: true }),
+        cookTimeUnknown: count({ cookTimeUnknown: true }),
+        poolExcluded: count({ pool: "excluded" }),
+        stepsMissing: count({ steps: "no" }),
+        sourceMissing: count({ source: "no" }),
+        ingredientsNone: count({ ingredients: "none" }),
+        ingredientsUnsure: count({ ingredients: "unsure" }),
+    };
+}
+
+export type RecipeGapCounts = ReturnType<typeof countRecipeGaps>;
 
 export function sortRecipes<T extends SortableRecipe>(recipes: T[], sort: RecipeSort): T[] {
     const d = sort.dir === "asc" ? 1 : -1;
@@ -176,6 +259,8 @@ export function sortRecipes<T extends SortableRecipe>(recipes: T[], sort: Recipe
             }
             case "dateAdded":
                 return d * (new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+            case "updatedAt":
+                return d * (new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime());
         }
     });
 }
@@ -191,20 +276,74 @@ export function filterAndSortRecipes(
     return sortRecipes(matched, options.sort);
 }
 
-/** Counts only filters the surface actually exposes — see {@link RecipeFilterSection}. */
+/**
+ * One removable chip per active filter, carrying the state that clearing it produces.
+ *
+ * The single source for both the header's chips and the filter button's badge count, so the
+ * two can't drift apart as filters are added. Only filters the surface exposes are listed:
+ * see {@link RecipeFilterSection}.
+ */
+export type ActiveFilterChip = { key: string; label: string } & (
+    | { kind: "filter"; cleared: RecipeFilters }
+    | { kind: "sort"; cleared: RecipeSort }
+);
+
+const SORT_CHIP_LABELS: Record<RecipeSort["by"], string> = {
+    name: "Name",
+    cookTime: "Time",
+    ingredientCount: "Ingr.",
+    dateAdded: "Added",
+    updatedAt: "Edited",
+};
+
+const POOL_LABELS = { in: "In pool", excluded: "Excluded" } as const;
+const STEPS_LABELS = { yes: "Has steps", no: "No steps" } as const;
+const SOURCE_LABELS = { yes: "Has source", no: "No source" } as const;
+const INGREDIENT_LABELS = { yes: "Has ingr.", none: "No ingr.", unsure: "Unsure ingr." } as const;
+
+export function describeActiveFilters(
+    filters: RecipeFilters,
+    sort: RecipeSort,
+    sections: readonly RecipeFilterSection[] = ALL_FILTER_SECTIONS
+): ActiveFilterChip[] {
+    const shows = (section: RecipeFilterSection) => sections.includes(section);
+    const chips: ActiveFilterChip[] = [];
+    const add = (key: RecipeFilterSection, label: string, cleared: Partial<RecipeFilters>) =>
+        chips.push({ key, label, kind: "filter", cleared: { ...filters, ...cleared } });
+
+    if (shows("time") && filters.maxCookingTimeMinutes !== null)
+        add("time", `≤ ${filters.maxCookingTimeMinutes} min`, { maxCookingTimeMinutes: null });
+    if (shows("timeUnknown") && filters.cookTimeUnknown)
+        add("timeUnknown", "No cook time", { cookTimeUnknown: false });
+    if (shows("tags") && filters.tagIds.size > 0)
+        add("tags", `${filters.tagIds.size} ${filters.tagIds.size === 1 ? "tag" : "tags"}`, {
+            tagIds: new Set(),
+        });
+    if (shows("untagged") && filters.untagged) add("untagged", "Untagged", { untagged: false });
+    if (shows("pool") && filters.pool !== "any")
+        add("pool", POOL_LABELS[filters.pool], { pool: "any" });
+    if (shows("steps") && filters.steps !== "any")
+        add("steps", STEPS_LABELS[filters.steps], { steps: "any" });
+    if (shows("source") && filters.source !== "any")
+        add("source", SOURCE_LABELS[filters.source], { source: "any" });
+    if (shows("ingredients") && filters.ingredients !== "any")
+        add("ingredients", INGREDIENT_LABELS[filters.ingredients], { ingredients: "any" });
+    if (shows("sort") && (sort.by !== DEFAULT_SORT.by || sort.dir !== DEFAULT_SORT.dir))
+        chips.push({
+            key: "sort",
+            label: `${SORT_CHIP_LABELS[sort.by]} ${sort.dir === "asc" ? "↑" : "↓"}`,
+            kind: "sort",
+            cleared: DEFAULT_SORT,
+        });
+    return chips;
+}
+
 export function countActiveFilters(
     filters: RecipeFilters,
     sort: RecipeSort,
     sections: readonly RecipeFilterSection[] = ALL_FILTER_SECTIONS
 ): number {
-    let n = 0;
-    if (sections.includes("tags") && filters.tagIds.size > 0) n++;
-    if (sections.includes("time") && filters.maxCookingTimeMinutes !== null) n++;
-    if (sections.includes("pool") && filters.inPoolOnly) n++;
-    if (sections.includes("steps") && filters.hasSteps) n++;
-    if (sections.includes("sort") && (sort.by !== DEFAULT_SORT.by || sort.dir !== DEFAULT_SORT.dir))
-        n++;
-    return n;
+    return describeActiveFilters(filters, sort, sections).length;
 }
 
 /**

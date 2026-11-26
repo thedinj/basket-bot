@@ -75,11 +75,6 @@ const RecipesPageContent: React.FC = () => {
     const { unitMap } = useUnitItems();
     const addToListMutation = useAddRecipeToShoppingList(activeHouseholdId, routingRecipe?.id);
 
-    const hasPoolExcludedRecipes = useMemo(
-        () => (recipes ?? []).some((r) => r.isPoolExcluded),
-        [recipes]
-    );
-
     const handleResetFilters = useCallback(() => {
         setFilters({ ...DEFAULT_FILTERS, tagIds: new Set() });
         setSort(DEFAULT_SORT);
@@ -298,7 +293,7 @@ const RecipesPageContent: React.FC = () => {
                 filters={filters}
                 sort={sort}
                 allTags={allTags}
-                hasPoolExcludedRecipes={hasPoolExcludedRecipes}
+                recipes={recipes}
                 onFiltersChange={setFilters}
                 onSortChange={setSort}
                 onReset={handleResetFilters}

@@ -1014,7 +1014,7 @@ const MealPlanWizard: React.FC<{ isOpen: boolean; onDismiss: () => void }> = ({
                 isOpen={filterPopoverSlot !== null}
                 filters={filtersForSlot(filterPopoverSlot)}
                 allTags={allTags}
-                hasPoolExcludedRecipes={false}
+                recipes={recipes}
                 onFiltersChange={(next) => setFiltersForSlot(filterPopoverSlot, next)}
                 onReset={() => setFiltersForSlot(filterPopoverSlot, DEFAULT_FILTERS)}
                 onDismiss={() => setFilterPopoverSlot(null)}
