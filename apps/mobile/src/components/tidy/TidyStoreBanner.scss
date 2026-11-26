@@ -1,0 +1,37 @@
+// A one-row pointer to Diagnostics at the top of a store's items: text on the 16px gutter, a
+// hairline below, warning tint mixed into the recess (a marked row sits below the page).
+.row-button.tidy-store-banner {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 44px;
+    padding-inline: 16px;
+    border-bottom: 1px solid var(--ion-color-step-150);
+    background: color-mix(in srgb, var(--ion-color-warning) 10%, var(--app-row-recess));
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-align: start;
+}
+
+.tidy-store-banner__icon {
+    flex: none;
+    font-size: 1.25rem;
+    color: var(--ion-color-warning);
+}
+
+.tidy-store-banner__text {
+    flex: 1;
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.tidy-store-banner__action {
+    color: var(--ion-color-secondary);
+}
+
+.tidy-store-banner__chevron {
+    flex: none;
+    margin-inline-end: -4px;
+    color: var(--ion-color-medium);
+}

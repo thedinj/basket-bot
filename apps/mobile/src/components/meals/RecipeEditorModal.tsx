@@ -33,9 +33,11 @@ import {
     useUpdateIngredient,
     useUpdateRecipe,
 } from "../../db/mealsHooks";
+import { useItemVocabulary } from "../../db/tidyHooks";
 import { useToast } from "../../hooks/useToast";
 import TagChip from "./TagChip";
 import TagManagerModal from "./TagManagerModal";
+import { rankShoppingNameMatches } from "./shoppingNameMatches";
 
 import "./RecipeEditorModal.scss";
 
@@ -133,6 +135,39 @@ interface RecipeEditorModalProps {
     initialData?: RecipeInitialData;
 }
 
+type ShoppingNameMatchesProps = {
+    query: string;
+    /** Names not worth offering (the field's value, the cooking name). */
+    exclude: readonly string[];
+    vocabulary: readonly string[];
+    onPick: (name: string) => void;
+};
+
+/** Up to three existing item names to shop under, as chips under the "Shop as" input. */
+const ShoppingNameMatches: React.FC<ShoppingNameMatchesProps> = ({
+    query,
+    exclude,
+    vocabulary,
+    onPick,
+}) => {
+    const matches = rankShoppingNameMatches(query, vocabulary, exclude);
+    if (matches.length === 0) return null;
+    return (
+        <div className="recipe-ing__matches" role="group" aria-label="Existing items">
+            {matches.map((match) => (
+                <button
+                    key={match}
+                    type="button"
+                    className="preset-chip recipe-ing__match"
+                    onClick={() => onPick(match)}
+                >
+                    {match}
+                </button>
+            ))}
+        </div>
+    );
+};
+
 const RecipeEditorModal: React.FC<RecipeEditorModalProps> = ({
     isOpen,
     onDismiss,
@@ -151,6 +186,9 @@ const RecipeEditorModal: React.FC<RecipeEditorModalProps> = ({
     );
     const { data: allTags = [] } = useTags(householdId);
     const { unitItems, unitMap } = useUnitItems();
+    // What the stores already call things, offered under "Shop as" so a recipe line lands on
+    // an existing item rather than creating a near-duplicate.
+    const { data: vocabulary = [] } = useItemVocabulary(isOpen);
 
     const [name, setName] = useState("");
     const [source, setSource] = useState("");
@@ -689,6 +727,14 @@ const RecipeEditorModal: React.FC<RecipeEditorModalProps> = ({
                                                     }
                                                     autocapitalize="sentences"
                                                     aria-label="Shopping name"
+                                                />
+                                                <ShoppingNameMatches
+                                                    query={row.shoppingName.trim() || row.name}
+                                                    exclude={[row.shoppingName, row.name]}
+                                                    vocabulary={vocabulary}
+                                                    onPick={(match) =>
+                                                        updateRow(row.rowKey, "shoppingName", match)
+                                                    }
                                                 />
                                                 <div className="recipe-ing__amounts">
                                                     <AmountFields

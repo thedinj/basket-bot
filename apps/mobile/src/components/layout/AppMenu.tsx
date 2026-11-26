@@ -21,12 +21,15 @@ import {
     keyOutline,
     logOutOutline,
     personOutline,
+    pulseOutline,
     settingsOutline,
 } from "ionicons/icons";
 import { useAuth } from "../../auth/useAuth";
 import { usePendingInvitations } from "../../db/hooks";
+import { useTidyReport } from "../../db/tidyHooks";
 import { EditorFooter } from "../shared/EditorFooter";
 import { UnsureItemsModal } from "../shoppinglist/UnsureItemsModal";
+import { TIDY_TITLE, TidyUpModal } from "../tidy/TidyUpModal";
 import type { ModalName } from "./AppHeaderContext";
 import { useAppHeader } from "./useAppHeader";
 import "./AppMenu.scss";
@@ -68,10 +71,18 @@ const MenuRow: React.FC<MenuRowProps> = ({ label, modal, icon, iconSrc, count, c
     );
 };
 
+/** The menu's Diagnostics sheet, across every store. */
+const MenuTidyUpModal: React.FC = () => {
+    const { isModalOpen, closeModal } = useAppHeader();
+    return <TidyUpModal isOpen={isModalOpen("tidyUp")} onClose={closeModal} />;
+};
+
 export const AppMenu: React.FC = () => {
     const { user, logout } = useAuth();
     const { data: pendingInvitations } = usePendingInvitations();
     const invitationCount = pendingInvitations?.length ?? 0;
+    const { data: tidyReport } = useTidyReport();
+    const anomalyCount = tidyReport?.suggestions.length ?? 0;
 
     const handleLogout = async () => {
         try {
@@ -131,6 +142,13 @@ export const AppMenu: React.FC = () => {
                                 modal="unsureItems"
                                 icon={helpCircleOutline}
                             />
+                            <MenuRow
+                                label={TIDY_TITLE}
+                                modal="tidyUp"
+                                icon={pulseOutline}
+                                count={anomalyCount}
+                                countLabel={anomalyCount === 1 ? "name anomaly" : "name anomalies"}
+                            />
                         </section>
                         <section className="app-menu__group">
                             <h2 className="ruled-label app-menu__group-label">System</h2>
@@ -158,6 +176,7 @@ export const AppMenu: React.FC = () => {
             <StoreListModal />
             <HouseholdManagementModal />
             <UnsureItemsModal />
+            <MenuTidyUpModal />
             <AboutModal />
         </>
     );

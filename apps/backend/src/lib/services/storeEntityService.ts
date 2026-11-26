@@ -11,6 +11,7 @@ import type {
 import {
     AuthorizationError,
     ConflictError,
+    formatItemName,
     isSingleEmoji,
     NotFoundError,
     ValidationError,
@@ -396,9 +397,11 @@ export function createItem(params: {
         );
     }
 
+    // Explicit creation stays exact (only the `nameNorm` conflict above): someone adding
+    // "Apples" from the store-items screen next to "Apple" means it. Case is still tidied.
     const item = itemRepo.createItem({
         storeId: params.storeId,
-        name: params.name,
+        name: formatItemName(params.name),
         aisleId: params.aisleId ?? null,
         sectionId: params.sectionId ?? null,
         createdById: params.userId,

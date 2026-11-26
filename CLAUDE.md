@@ -262,6 +262,30 @@ These were previously one same-named function defined twice with different behav
 collapsed whitespace, the client singularized), which made bulk import miss every plural and
 create duplicate store items. Do not reintroduce a local copy in either app.
 
+**Item names resolve; they don't just match.** `itemRepo.getOrCreateStoreItemByName` is the one
+front door for free text becoming a store item (typed entries, bulk import, recipe/plan dispatch,
+moving between stores). It tries, strictest first: exact `nameNorm` → a remembered name
+(`StoreItemAlias`, recorded by every merge and by Diagnostics renames) → `itemMatchKey` (plural,
+word order and punctuation ignored, so "Lemons" and "Thyme, fresh" find "Lemon" and "Fresh
+thyme") → create, saved through `formatItemName` (fixes only all-lowercase/ALL-CAPS, so brands
+survive). Explicit creation from the store-items editor stays exact. New writers of store-item
+names go through that function; `itemNameWriters.test.ts` fails otherwise.
+
+**Naming conventions** live in `ITEM_NAME_CONVENTIONS` (`packages/core/src/utils/itemNames.ts`):
+sentence case, qualifier first ("Fresh thyme", not "Thyme, fresh"), plural as shopped, sold forms
+only (no kitchen steps), no extra detail. They were chosen from production data, and the same
+list drives the rule engine (`suggestItemName`, `buildTidySuggestions`), every naming prompt
+(`llm/features/itemNameRules.ts`) and the Diagnostics screen, so change them there only.
+
+**Diagnostics** ("Tidy Up" in code: `tidyService`, `/api/tidy/*`, `db/tidyHooks.ts`,
+`components/tidy/`) reviews names: free rule suggestions on every visit, an on-demand AI scan
+(`llm/features/tidyScan.ts`), each suggestion editable or dismissible. The scan is rare, so it
+favours accuracy over call count: many small single-question calls on the `smart` tier (one per
+shared word within a section, one per recipe, style in batches of 20), and every AI merge is
+proposed by one call and confirmed by a second before it is shown. Keep new passes that shape —
+don't fold them back into one big prompt. Recipe fixes only ever
+set an ingredient's `shoppingName`; the cooking name is never rewritten.
+
 ### Data Hierarchy
 
 ```

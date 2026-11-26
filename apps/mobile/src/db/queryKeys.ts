@@ -117,4 +117,15 @@ export const queryKeys = {
     },
     invitations: () => ["invitations"],
     notificationCounts: () => ["notifications", "counts"],
+
+    /** Diagnostics ("Tidy Up" in code): rule suggestions, remembered names, dismissed keys. */
+    tidy: {
+        /** Broad prefix — every Diagnostics key. */
+        all: () => ["tidy"],
+        report: () => ["tidy", "report"],
+        /** Item names across the user's stores; feeds recipe shopping names. */
+        vocabulary: () => ["tidy", "vocabulary"],
+        /** Results of the last on-demand AI scan, kept for the session. Never fetched. */
+        aiScan: () => ["tidy", "ai-scan"],
+    },
 };

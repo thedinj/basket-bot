@@ -38,6 +38,7 @@ export type ModalName =
     | "households"
     | "stores"
     | "unsureItems"
+    | "tidyUp"
     | "about";
 
 export interface AppHeaderContextValue {

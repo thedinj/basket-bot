@@ -1,5 +1,7 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { useQuantityUnits } from "../../db/hooks";
+import { itemVocabularyQueryOptions } from "../../db/tidyHooks";
 import { useLLMConfig } from "../../llm/config/useLLMConfig";
 import {
     applyShoppingMap,
@@ -30,6 +32,7 @@ export function useRecipeImportModal(onAccepted: (data: RecipeInitialData) => vo
     // `effectiveConfig`, not `config`: the stored one omits every default the user never
     // overrode, so its model fields can be blank.
     const { effectiveConfig: llmConfig, apiKey } = useLLMConfig();
+    const queryClient = useQueryClient();
 
     const openRecipeImport = useCallback(() => {
         openModal<RecipeImportResponse, ImportInteractionState>({
@@ -48,6 +51,11 @@ export function useRecipeImportModal(onAccepted: (data: RecipeInitialData) => vo
                     qty: ing.qty,
                     unit: ing.unit,
                 }));
+                // What the household's stores already call things, so "Lemons" shops as the
+                // existing "Lemon". Best effort: an import must not fail for want of it.
+                const knownItems = await queryClient
+                    .fetchQuery(itemVocabularyQueryOptions())
+                    .catch(() => [] as string[]);
                 const mapResponse = await runLLM({
                     tier: "smart",
                     schema: shoppingMapResponseSchema,
@@ -55,6 +63,7 @@ export function useRecipeImportModal(onAccepted: (data: RecipeInitialData) => vo
                     userText: JSON.stringify({
                         recipeName: response.data.recipe.name,
                         ingredients,
+                        knownItems,
                     }),
                     config: llmConfig,
                     apiKey,
@@ -131,7 +140,7 @@ export function useRecipeImportModal(onAccepted: (data: RecipeInitialData) => vo
                 onAccepted(initialData);
             },
         });
-    }, [openModal, units, onAccepted, llmConfig, apiKey]);
+    }, [openModal, units, onAccepted, llmConfig, apiKey, queryClient]);
 
     return { openRecipeImport };
 }

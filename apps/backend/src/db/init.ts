@@ -146,6 +146,18 @@ export function initializeDatabase() {
             UNIQUE ("storeId", "nameNorm")
         );
 
+        -- StoreItemAlias table (names an item used to go by; see itemRepo.getOrCreateStoreItemByName)
+        CREATE TABLE IF NOT EXISTS "StoreItemAlias" (
+            "id" TEXT NOT NULL PRIMARY KEY,
+            "storeId" TEXT NOT NULL,
+            "storeItemId" TEXT NOT NULL,
+            "nameNorm" TEXT NOT NULL CHECK(length("nameNorm") >= 1 AND length("nameNorm") <= 100),
+            "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY ("storeId") REFERENCES "Store" ("id") ON DELETE CASCADE,
+            FOREIGN KEY ("storeItemId") REFERENCES "StoreItem" ("id") ON DELETE CASCADE,
+            UNIQUE ("storeId", "nameNorm")
+        );
+
         -- ShoppingListItem table
         CREATE TABLE IF NOT EXISTS "ShoppingListItem" (
             "id" TEXT NOT NULL PRIMARY KEY,
@@ -318,6 +330,16 @@ export function initializeDatabase() {
             UNIQUE ("userId", "storeId")
         );
 
+        -- TidyDismissal table (Diagnostics suggestions a user dismissed)
+        CREATE TABLE IF NOT EXISTS "TidyDismissal" (
+            "id" TEXT NOT NULL PRIMARY KEY,
+            "userId" TEXT NOT NULL,
+            "suggestionKey" TEXT NOT NULL CHECK(length("suggestionKey") >= 1 AND length("suggestionKey") <= 300),
+            "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE CASCADE,
+            UNIQUE ("userId", "suggestionKey")
+        );
+
         -- ErrorLog table
         CREATE TABLE IF NOT EXISTS "ErrorLog" (
             "id" TEXT NOT NULL PRIMARY KEY,
@@ -354,6 +376,9 @@ export function initializeDatabase() {
 
         CREATE INDEX IF NOT EXISTS "UserStoreOrder_userId_idx"
             ON "UserStoreOrder"("userId");
+
+        CREATE INDEX IF NOT EXISTS "StoreItemAlias_storeItemId_idx"
+            ON "StoreItemAlias"("storeItemId");
 
         CREATE INDEX IF NOT EXISTS "User_email_idx"
             ON "User"("email" COLLATE NOCASE);

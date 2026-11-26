@@ -1,3 +1,5 @@
+import { ITEM_NAME_RULES } from "./itemNameRules";
+
 export const RECIPE_SHOPPING_MAP_PROMPT = `You are a grocery-shopping assistant. You will be given a recipe's ingredient list — each with an index, its recipe-form name, quantity, and unit — and must decide, for every ingredient, what a shopper should actually buy.
 
 Return ONLY a raw JSON object. Do not wrap it in markdown code blocks or add any explanation outside the JSON.
@@ -10,8 +12,11 @@ Input shape you will receive:
     { "index": 1, "name": "Lemon juice", "qty": 2, "unit": "oz" },
     { "index": 2, "name": "Diced zucchini", "qty": 1, "unit": "cup" },
     { "index": 3, "name": "Salt", "qty": null, "unit": null }
-  ]
+  ],
+  "knownItems": ["Lemon", "Zucchini", "Heavy whipping cream"]
 }
+
+"knownItems" may be empty or missing; it is only a vocabulary to match against, never a list of things to buy.
 
 Return exactly one entry per input ingredient, using the same "index" values you were given, in this exact format:
 {
@@ -40,7 +45,7 @@ For every ingredient, work through these questions in order:
    - Never buy more than one of the whole item just because it's used in multiple forms — that's the entire point of this rule.
 
 3. Purchase form (for every ingredient that is still a separate, non-pantry purchase): decide the shoppingName/shoppingQty/shoppingUnit — the quantity and unit to actually buy, when they differ from the recipe measurement.
-   - shoppingName: the simplified shopper-facing name — the base ingredient with preparation/descriptive words removed (e.g. "diced", "thinly sliced", "chopped", "fresh", "frozen", "grated", "melted", "cooked"). Apply the same sentence-case rule as name. Omit this field entirely if the name already has no preparation descriptors and shoppingName would be identical to name. Examples: "Thinly sliced beef" → "Beef", "Diced carrot" → "Carrot", "Diced zucchini" → "Zucchini", "Freshly grated Parmesan cheese" → "Parmesan cheese", "Canned diced tomatoes" → "Canned tomatoes".
+   - shoppingName: if "knownItems" (the names this household's stores already use) contains the same product, copy that name EXACTLY — "Lemons" with knownItems ["Lemon"] → "Lemon"; "Shredded mozzarella cheese" with knownItems ["Shredded mozzarella"] → "Shredded mozzarella". Only pick a known item when it is genuinely the same product, never a related one. Otherwise, the simplified shopper-facing name — the base ingredient with kitchen preparation words removed (e.g. "diced", "thinly sliced", "chopped", "minced", "melted", "softened", "cooked", "freshly grated"). Keep words that describe how the product is sold ("Frozen peas", "Fresh basil", "Ground beef", "Crushed tomatoes"). Apply the same sentence-case rule as name. Omit this field entirely if the name already has no preparation descriptors and shoppingName would be identical to name. Examples: "Thinly sliced beef" → "Beef", "Diced carrot" → "Carrot", "Diced zucchini" → "Zucchini", "Freshly grated Parmesan cheese" → "Parmesan cheese", "Canned diced tomatoes" → "Canned tomatoes".
    - shoppingQty / shoppingUnit: for countable items, use the purchase count with no unit — recipe "1 cup diced zucchini" → shoppingQty: 1, shoppingUnit omitted (buy a whole zucchini); recipe "10g fresh ginger" → shoppingQty: 1, shoppingUnit omitted (buy a piece). For items sold in different units, transform accordingly — recipe "500ml chicken stock" → shoppingQty: 1, shoppingUnit: "can". Omit both fields entirely if the shopping quantity and unit are the same as the recipe (e.g. "300g beef" → omit; "2 cups flour" → omit).
 
 Worked examples (full input → output):
@@ -64,4 +69,6 @@ Output: { "index": 9, "shoppingName": "Zucchini", "shoppingQty": 1, "excluded": 
 (a featured vegetable someone would specifically buy — not a background pantry staple)
 
 Input: { "index": 10, "name": "Salt", "qty": null, "unit": null }
-Output: { "index": 10, "excluded": true }`;
+Output: { "index": 10, "excluded": true }
+
+${ITEM_NAME_RULES}`;

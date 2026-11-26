@@ -1,0 +1,238 @@
+// Diagnostics ("Tidy Up" in code). Highway rules: 16px gutter, 12px inside cards, ruled
+// section labels, card actions in an equal-column footer bar.
+
+.tidy {
+    display: grid;
+    gap: 20px;
+    padding: 16px 16px 32px;
+}
+
+.tidy__loading {
+    padding: 32px 16px;
+}
+
+.tidy__scope,
+.tidy__dismissed {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--ion-color-medium);
+}
+
+.tidy__intro {
+    margin: 0;
+}
+
+// Tab chips, pinned under the header title on the 16px gutter.
+.tidy-tabs {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding: 4px 16px 12px;
+    background: var(--ion-toolbar-background, var(--ion-background-color));
+    scrollbar-width: none;
+
+    .preset-chip {
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+// ── Conventions ──────────────────────────────────────────────────────────────
+
+.tidy-conventions {
+    display: grid;
+    gap: 12px;
+}
+
+.tidy-conventions__header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.ruled-label.tidy-conventions__label {
+    flex: 1;
+}
+
+.tidy-conventions__list {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+}
+
+.tidy-conventions__row {
+    display: grid;
+    grid-template-columns: 7.5rem minmax(0, 1fr);
+    gap: 12px;
+}
+
+.tidy-conventions__rule {
+    font-size: 0.875rem;
+    font-weight: 700;
+}
+
+.tidy-conventions__detail {
+    display: grid;
+    gap: 2px;
+    margin: 0;
+    font-size: 0.875rem;
+    line-height: 1.35;
+}
+
+.tidy-conventions__example {
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--ion-color-secondary);
+}
+
+// ── AI scan ──────────────────────────────────────────────────────────────────
+
+.tidy-scan {
+    display: grid;
+    gap: 8px;
+
+    .form-field__action.tidy-scan__stop {
+        justify-self: start;
+    }
+
+    .form-field__hint {
+        margin: 0;
+    }
+}
+
+// ── Groups and cards ─────────────────────────────────────────────────────────
+
+.tidy-group {
+    display: grid;
+    gap: 12px;
+}
+
+.form-field__action.tidy-group__bulk {
+    justify-self: start;
+}
+
+.tidy-group__cards {
+    display: grid;
+    gap: 12px;
+}
+
+.tidy-card__body {
+    display: grid;
+    gap: 12px;
+    padding: 12px;
+}
+
+.tidy-card__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.tidy-card__type {
+    margin-inline-end: 4px;
+    font-family: var(--app-font-display);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ion-color-medium);
+}
+
+.tidy-card__members {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+// A member chip: the name, then its use count. Unpressed = left out of the merge.
+.preset-chip.tidy-card__member {
+    gap: 6px;
+    max-width: 100%;
+
+    &[aria-pressed="false"] .tidy-card__member-name {
+        text-decoration: line-through;
+    }
+}
+
+.tidy-card__member-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.tidy-card__member-uses {
+    font-size: 0.75rem;
+    font-weight: 500;
+    opacity: 0.8;
+}
+
+.tidy-card__from {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+
+.tidy-card__from-label {
+    display: block;
+    margin-bottom: 4px;
+    font-family: var(--app-font-display);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ion-color-medium);
+}
+
+.tidy-card__from-uses {
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--ion-color-medium);
+}
+
+.tidy-card__field {
+    display: grid;
+    gap: 8px;
+}
+
+.tidy-card__body .form-field__hint,
+.tidy-card__body .form-field__error {
+    margin: -4px 0 0;
+}
+
+// ── Remembered names ─────────────────────────────────────────────────────────
+
+.tidy-alias {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 48px;
+    padding-inline: 12px;
+}
+
+.tidy-alias__text {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+    font-size: 0.9375rem;
+}
+
+.tidy-alias__name {
+    color: var(--ion-color-medium);
+}
+
+.tidy-alias__arrow {
+    color: var(--ion-color-secondary);
+}
+
+.tidy-alias__item {
+    font-weight: 600;
+}

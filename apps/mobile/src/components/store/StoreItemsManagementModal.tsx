@@ -33,6 +33,7 @@ import { ModalHeader } from "../shared/ModalHeader";
 import PullToRefresh from "../shared/PullToRefresh";
 import TabEmptyState from "../shared/TabEmptyState";
 import ObliterateUnusedModal from "../storeitem/ObliterateUnusedModal";
+import { TidyStoreBanner } from "../tidy/TidyStoreBanner";
 import { StoreItemEditorModal } from "../storeitem/StoreItemEditorModal";
 import StoreItemRow from "../storeitem/StoreItemRow";
 import { useShoppingListItemMap } from "../storeitem/useShoppingListItemMap";
@@ -331,6 +332,7 @@ const StoreItemsManagementModalContent: React.FC<StoreItemsManagementModalConten
                 </ModalHeader>
                 <IonContent>
                     <PullToRefresh />
+                    <TidyStoreBanner storeId={storeId} />
                     {isLoading ? (
                         <StoreItemsSkeleton />
                     ) : favoriteGroups.length === 0 && allGroups.length === 0 ? (

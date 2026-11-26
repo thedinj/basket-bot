@@ -1,7 +1,9 @@
 import type { StoreItem, StoreItemWithDetails } from "@basket-bot/core";
+import { formatItemName, itemMatchKey } from "@basket-bot/core";
 import { db } from "../db/db";
 import { intToBool } from "../utils/sqliteUtils";
 import { normalizeItemName } from "../utils/stringUtils";
+import * as storeItemAliasRepo from "./storeItemAliasRepo";
 
 /**
  * Repository for StoreItem entity operations.
@@ -37,6 +39,7 @@ export function createItem(params: {
         now,
         now
     );
+    storeItemAliasRepo.clearAlias(params.storeId, nameNorm);
 
     return getItemById(id)!;
 }
@@ -187,7 +190,9 @@ export function updateItem(params: {
         return null;
     }
 
-    return getItemById(params.id);
+    const updated = getItemById(params.id);
+    if (updated) storeItemAliasRepo.clearAlias(updated.storeId, nameNorm);
+    return updated;
 }
 
 export function toggleItemFavorite(id: string, userId: string): StoreItem | null {
@@ -333,6 +338,13 @@ export function mergeItemInto(loserId: string, winnerId: string): StoreItem | nu
             winnerId
         );
 
+        // Remember the loser's name (and any it had inherited) so the next recipe, import or
+        // typed entry that says it lands on the survivor instead of recreating the loser.
+        storeItemAliasRepo.repointAliases(loserId, winnerId);
+        if (loser.nameNorm !== winner.nameNorm && loser.storeId === winner.storeId) {
+            storeItemAliasRepo.recordAlias(winner.storeId, loser.nameNorm, winnerId);
+        }
+
         db.prepare(`DELETE FROM StoreItem WHERE id = ?`).run(loserId);
 
         return getItemById(winnerId);
@@ -373,6 +385,64 @@ export function searchStoreItems(storeId: string, searchTerm: string, limit = 20
     }));
 }
 
+type StoreItemRow = Omit<StoreItem, "isHidden" | "isFavorite"> & {
+    isHidden: number | null;
+    isFavorite: number | null;
+};
+
+const ITEM_COLUMNS = `id, storeId, name, nameNorm, aisleId, sectionId, usageCount, lastUsedAt, isHidden, isFavorite, createdById, updatedById, createdAt, updatedAt`;
+
+/**
+ * Which existing item a name means in this store, or undefined when it is genuinely new.
+ *
+ * Three tiers, strictest first, so a looser rule can never override a stricter one:
+ *  1. Exact `nameNorm` — the uniqueness key. A store that keeps "Apple" and "Apples" apart
+ *     gets exactly the one it asked for.
+ *  2. A remembered name (`StoreItemAlias`), recorded by merges: "Heavy cream" after it was
+ *     merged into "Heavy whipping cream".
+ *  3. The loose `itemMatchKey` — plural, word order, punctuation: "Lemons" finds "Lemon",
+ *     "Thyme, fresh" finds "Fresh thyme". When several items share the key (an unreviewed
+ *     duplicate), the most used wins.
+ */
+export function resolveStoreItemByName(storeId: string, name: string): StoreItem | undefined {
+    const nameNorm = normalizeItemName(name);
+
+    const exact = db
+        .prepare(`SELECT ${ITEM_COLUMNS} FROM StoreItem WHERE storeId = ? AND nameNorm = ?`)
+        .get(storeId, nameNorm) as StoreItemRow | undefined;
+    if (exact) return toStoreItem(exact);
+
+    const aliasedId = storeItemAliasRepo.findAliasedItemId(storeId, nameNorm);
+    if (aliasedId) {
+        const aliased = getItemById(aliasedId);
+        if (aliased) return aliased;
+    }
+
+    const key = itemMatchKey(name);
+    if (!key) return undefined;
+    const candidates = db
+        .prepare(
+            `SELECT ${ITEM_COLUMNS} FROM StoreItem WHERE storeId = ?
+             ORDER BY usageCount DESC, createdAt ASC`
+        )
+        .all(storeId) as StoreItemRow[];
+    const match = candidates.find((row) => itemMatchKey(row.name) === key);
+    return match ? toStoreItem(match) : undefined;
+}
+
+const toStoreItem = (row: StoreItemRow): StoreItem => ({
+    ...row,
+    isHidden: intToBool(row.isHidden),
+    isFavorite: intToBool(row.isFavorite),
+});
+
+/**
+ * The single front door for "put this name on a list": every path that turns free text into a
+ * store item — typed entries, bulk import, recipe and plan dispatch, moving an item between
+ * stores — comes through here, so resolution and formatting live in exactly one place.
+ * `storeRepo`'s template/copy inserts are the only other `INSERT INTO StoreItem`, and they copy
+ * names that already exist (`itemNameWriters.test.ts` holds that line).
+ */
 export function getOrCreateStoreItemByName(params: {
     storeId: string;
     name: string;
@@ -380,30 +450,8 @@ export function getOrCreateStoreItemByName(params: {
     sectionId?: string | null;
     createdById: string;
 }): StoreItem {
-    const nameNorm = normalizeItemName(params.name);
     const now = new Date().toISOString();
-
-    // Try to find existing item
-    const row = db
-        .prepare(
-            `SELECT id, storeId, name, nameNorm, aisleId, sectionId, usageCount, lastUsedAt, isHidden, isFavorite, createdById, updatedById, createdAt, updatedAt
-             FROM StoreItem
-             WHERE storeId = ? AND nameNorm = ?`
-        )
-        .get(params.storeId, nameNorm) as
-        | (Omit<StoreItem, "isHidden" | "isFavorite"> & {
-              isHidden: number | null;
-              isFavorite: number | null;
-          })
-        | undefined;
-
-    const existing = row
-        ? {
-              ...row,
-              isHidden: intToBool(row.isHidden),
-              isFavorite: intToBool(row.isFavorite),
-          }
-        : undefined;
+    const existing = resolveStoreItemByName(params.storeId, params.name);
 
     if (existing) {
         // Update usage count, last_used_at, and location if provided
@@ -427,10 +475,10 @@ export function getOrCreateStoreItemByName(params: {
         return getItemById(existing.id)!;
     }
 
-    // Create new item
+    // Genuinely new: saved in house style ("milk" → "Milk"; deliberate mixed case untouched).
     return createItem({
         storeId: params.storeId,
-        name: params.name,
+        name: formatItemName(params.name),
         aisleId: params.aisleId ?? null,
         sectionId: params.sectionId ?? null,
         createdById: params.createdById,

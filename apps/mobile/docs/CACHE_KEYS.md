@@ -93,6 +93,10 @@ The builders live in `src/db/queryKeys.ts`; the hooks that consume them live in
 | `["household", householdId, "invitations"]`                  | `queryKeys.household.invitations(householdId)`                    |
 | `["invitations"]`                                            | `queryKeys.invitations()`                                         |
 | `["notifications", "counts"]`                                | `queryKeys.notificationCounts()`                                  |
+| `["tidy"]` (prefix)                                          | `queryKeys.tidy.all()`                                            |
+| `["tidy", "report"]`                                         | `queryKeys.tidy.report()`                                         |
+| `["tidy", "vocabulary"]`                                     | `queryKeys.tidy.vocabulary()`                                     |
+| `["tidy", "ai-scan"]`                                        | `queryKeys.tidy.aiScan()`                                         |
 
 ---
 
@@ -144,6 +148,18 @@ The builders live in `src/db/queryKeys.ts`; the hooks that consume them live in
 | `["plans", householdId, planId]`                             | One plan (slots + routes)                                                | `usePlan`                    | recipes, ingredients                 | 30 s       |
 | `["pool-count", householdId, tagIds, maxCookingTimeMinutes]` | Count of eligible recipes for slot filters                               | `usePoolCount`               | recipes, tags                        | 30 s       |
 | `["plans-history", householdId]`                             | Paged dispatched-plan history                                            | `usePlansHistory` (infinite) | dispatched plans (`useDispatchPlan`) | 1 min      |
+
+### Diagnostics — "Tidy Up" in code (`db/tidyHooks.ts`)
+
+| Key                      | Contains                                                                                  | Owner hook                                          | Joins / derived from        | Stale time               |
+| ------------------------ | ----------------------------------------------------------------------------------------- | --------------------------------------------------- | --------------------------- | ------------------------ |
+| `["tidy", "report"]`     | Rule suggestions (all stores + recipes), remembered names, dismissed keys                 | `useTidyReport`, `useTidyReportSuspense`            | items, ingredients, aliases | 0 (refetched every open) |
+| `["tidy", "vocabulary"]` | Item names across the user's stores, one per match key, most used first                   | `useItemVocabulary`, `itemVocabularyQueryOptions`   | items                       | 5 min                    |
+| `["tidy", "ai-scan"]`    | Last AI scan's suggestions — **written with `setQueryData`, never fetched** (`skipToken`) | `useTidyAiScanResults` (written by `useTidyAiScan`) | report, scan input, LLM     | Infinity (+ no gc)       |
+
+The report is deliberately **not** in ordinary item mutations' cascades: it is only read by the
+Diagnostics screen, the menu pill and the store-items banner, and the screen refetches it on
+every open. A slightly stale menu count is accepted.
 
 ### Households & sharing (`db/hooks.ts`)
 
@@ -254,6 +270,20 @@ use it when the mutation can affect more than one, or the set is unknown.
 | `useDeclineInvitation` | `["invitations"]`, `["notifications", "counts"]`                   |
 | `useCancelInvitation`  | `["household", householdId, "invitations"]`                        |
 
+### Diagnostics mutations (`db/tidyHooks.ts`) — pinned by `db/tidyCascade.test.ts`
+
+| Mutation                   | Writes                                      | Invalidates                                                                                                                                                                                                   |
+| -------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `useApplyTidyItemFix`      | merges/renames store items, records aliases | `["tidy","report"]`, `["tidy","vocabulary"]`, `["items", storeId]`, `["items","with-details",storeId]`, `["items","orphans",storeId]`, `["store-items","search",storeId]`, `["shopping-list-items", storeId]` |
+| `useApplyTidyShoppingName` | one ingredient's shopping name              | `["tidy","report"]`, `["recipes", householdId, recipeId]`, `["recipes", householdId]`                                                                                                                         |
+| `useDismissTidySuggestion` | a per-user dismissal                        | `["tidy","report"]`                                                                                                                                                                                           |
+| `useRestoreTidyDismissals` | clears the user's dismissals                | `["tidy","report"]`                                                                                                                                                                                           |
+| `useDeleteItemAlias`       | forgets a remembered name (resolution only) | `["tidy","report"]`                                                                                                                                                                                           |
+
+Accepted or dismissed **AI** suggestions are pruned from `["tidy","ai-scan"]` by
+`useTidyAiScan().prune` (a `setQueryData`, not an invalidation), together with any other AI
+suggestion about an item the fix merged or renamed.
+
 ### Cross-cutting / lifecycle
 
 | Operation                                                     | Effect                                                                 |
@@ -280,7 +310,7 @@ one of these caches, add it here too.
 | `["items", storeId]`                        | create/update/merge/get-or-create/delete item, toggle favorite, **`useUpdateAisle`** (plain list only — _not_ delete aisle), move-item-to-store (target), upsert list item, bulk import, auto-categorize, **add-recipe-to-list** (`["items"]`\*)                                                                                                           |
 | `["items", "with-details", storeId]`        | create/update/merge/get-or-create/delete item, toggle favorite, update/delete aisle, `useBulkApplyAislesAndSections`, update/delete/move section, upsert list item, move-item-to-store (target), auto-categorize, **add-recipe-to-list** (`["items"]`\*)                                                                                                   |
 | `["items", "detail", id]`                   | `useUpdateItem`, `useMergeItems` (both ids), `useToggleFavorite`                                                                                                                                                                                                                                                                                           |
-| `["items", "orphans", storeId]`             | `useDeleteOrphanItems` (only — the preview is refetched on every open, so no other mutation needs to touch it)                                                                                                                                                                                                                                             |
+| `["items", "orphans", storeId]`             | `useDeleteOrphanItems`, `useApplyTidyItemFix` (a merge can place or remove an item; the preview is also refetched on every open)                                                                                                                                                                                                                           |
 | `["store-items", "search", storeId, …]`     | `useUpsertShoppingListItem`                                                                                                                                                                                                                                                                                                                                |
 | `["shopping-list-items", storeId]`          | upsert/toggle/delete/remove/clear/move list item, update/delete aisle, update/delete/move/reorder section, reorder aisle, `useBulkApplyAislesAndSections`, **`useUpdateItem`**, **`useMergeItems`**, **`useDeleteItem`**, `useDeleteOrphanItems` (defensive), bulk import, auto-categorize, **`useAddRecipeToShoppingList`** (`["shopping-list-items"]`\*) |
 | `["recipes", householdId]`                  | create/update/delete recipe, **add/update/delete ingredient**, assign/remove tag, update/delete tag                                                                                                                                                                                                                                                        |
@@ -294,6 +324,8 @@ one of these caches, add it here too.
 | `["household", householdId, "invitations"]` | `useCancelInvitation`                                                                                                                                                                                                                                                                                                                                      |
 | `["invitations"]`                           | accept/decline invitation                                                                                                                                                                                                                                                                                                                                  |
 | `["notifications", "counts"]`               | accept/decline invitation (clears a pending household invite)                                                                                                                                                                                                                                                                                              |
+| `["tidy", "report"]`                        | every `db/tidyHooks.ts` mutation (and refetched whenever Diagnostics opens)                                                                                                                                                                                                                                                                                |
+| `["tidy", "vocabulary"]`                    | `useApplyTidyItemFix`                                                                                                                                                                                                                                                                                                                                      |
 | `["quantityUnits"]`, `["appSettings"]`      | app-version bump (`coreDataVersion`)                                                                                                                                                                                                                                                                                                                       |
 
 ---

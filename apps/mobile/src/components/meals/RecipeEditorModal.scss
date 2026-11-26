@@ -249,6 +249,20 @@ ion-input.recipe-ing__qty {
     cursor: pointer;
 }
 
+// Existing item names to shop under, as 32px chips under the shopping-name input.
+.recipe-ing__matches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-bottom: 8px;
+}
+
+.preset-chip.recipe-ing__match {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 ion-input.recipe-ing__override-name {
     min-height: 36px;
     --padding-start: 0;

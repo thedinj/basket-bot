@@ -40,6 +40,9 @@ CREATE INDEX "ShoppingListItem_storeId_isChecked_updatedAt_idx" ON "ShoppingList
 -- index Store_householdId_idx
 CREATE INDEX "Store_householdId_idx" ON "Store"("householdId");
 
+-- index StoreItemAlias_storeItemId_idx
+CREATE INDEX "StoreItemAlias_storeItemId_idx" ON "StoreItemAlias"("storeItemId");
+
 -- index User_email_idx
 CREATE INDEX "User_email_idx" ON "User"("email" COLLATE NOCASE);
 
@@ -100,8 +103,14 @@ CREATE TABLE "StoreAisle" ( "id" TEXT NOT NULL PRIMARY KEY, "storeId" TEXT NOT N
 -- table StoreItem
 CREATE TABLE "StoreItem" ( "id" TEXT NOT NULL PRIMARY KEY, "storeId" TEXT NOT NULL, "name" TEXT NOT NULL CHECK(length("name") >= 1 AND length("name") <= 100), "nameNorm" TEXT NOT NULL CHECK(length("nameNorm") >= 1 AND length("nameNorm") <= 100), "aisleId" TEXT, "sectionId" TEXT, "usageCount" INTEGER NOT NULL DEFAULT 0, "lastUsedAt" DATETIME, "isHidden" BOOLEAN NOT NULL DEFAULT 0, "isFavorite" BOOLEAN NOT NULL DEFAULT 0, "createdById" TEXT NOT NULL, "updatedById" TEXT NOT NULL, "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" DATETIME NOT NULL, FOREIGN KEY ("storeId") REFERENCES "Store" ("id") ON DELETE CASCADE, FOREIGN KEY ("aisleId") REFERENCES "StoreAisle" ("id") ON DELETE SET NULL, FOREIGN KEY ("sectionId") REFERENCES "StoreSection" ("id") ON DELETE SET NULL, FOREIGN KEY ("createdById") REFERENCES "User" ("id") ON DELETE RESTRICT, FOREIGN KEY ("updatedById") REFERENCES "User" ("id") ON DELETE RESTRICT, UNIQUE ("storeId", "nameNorm") );
 
+-- table StoreItemAlias
+CREATE TABLE "StoreItemAlias" ( "id" TEXT NOT NULL PRIMARY KEY, "storeId" TEXT NOT NULL, "storeItemId" TEXT NOT NULL, "nameNorm" TEXT NOT NULL CHECK(length("nameNorm") >= 1 AND length("nameNorm") <= 100), "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY ("storeId") REFERENCES "Store" ("id") ON DELETE CASCADE, FOREIGN KEY ("storeItemId") REFERENCES "StoreItem" ("id") ON DELETE CASCADE, UNIQUE ("storeId", "nameNorm") );
+
 -- table StoreSection
 CREATE TABLE "StoreSection" ( "id" TEXT NOT NULL PRIMARY KEY, "storeId" TEXT NOT NULL, "aisleId" TEXT NOT NULL, "name" TEXT NOT NULL CHECK(length("name") >= 1 AND length("name") <= 100), "nameNorm" TEXT NOT NULL CHECK(length("nameNorm") >= 1 AND length("nameNorm") <= 100), "sortOrder" INTEGER NOT NULL DEFAULT 0, "createdById" TEXT NOT NULL, "updatedById" TEXT NOT NULL, "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" DATETIME NOT NULL, FOREIGN KEY ("storeId") REFERENCES "Store" ("id") ON DELETE CASCADE, FOREIGN KEY ("aisleId") REFERENCES "StoreAisle" ("id") ON DELETE CASCADE, FOREIGN KEY ("createdById") REFERENCES "User" ("id") ON DELETE RESTRICT, FOREIGN KEY ("updatedById") REFERENCES "User" ("id") ON DELETE RESTRICT, UNIQUE ("storeId", "aisleId", "nameNorm") );
+
+-- table TidyDismissal
+CREATE TABLE "TidyDismissal" ( "id" TEXT NOT NULL PRIMARY KEY, "userId" TEXT NOT NULL, "suggestionKey" TEXT NOT NULL CHECK(length("suggestionKey") >= 1 AND length("suggestionKey") <= 300), "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE CASCADE, UNIQUE ("userId", "suggestionKey") );
 
 -- table User
 CREATE TABLE "User" ( "id" TEXT NOT NULL PRIMARY KEY, "email" TEXT NOT NULL UNIQUE CHECK(length("email") <= 255), "name" TEXT NOT NULL CHECK(length("name") >= 1 AND length("name") <= 100), "password" TEXT NOT NULL CHECK(length("password") <= 255), "scopes" TEXT NOT NULL DEFAULT '' CHECK(length("scopes") <= 500), "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" DATETIME NOT NULL );
