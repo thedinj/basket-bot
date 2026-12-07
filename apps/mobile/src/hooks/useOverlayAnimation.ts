@@ -1,7 +1,7 @@
 import { Haptics, ImpactStyle } from "@capacitor/haptics";
 import { useState, useCallback, useRef, useEffect } from "react";
 import type { AnimationEffect } from "../animations/effects";
-import { playStrikeSound, preloadStrikeSound, primeStrikeSound } from "../animations/strikeAudio";
+import { playStrikeSound, preloadStrikeSound } from "../animations/strikeAudio";
 
 /**
  * Hook for triggering overlay animations with sound and haptics
@@ -26,25 +26,22 @@ interface UseOverlayAnimationResult {
     activeEffect: AnimationEffect | null;
 }
 
-/**
- * Everything that happens when the munition connects. Sound first, then haptics regardless of
- * whether it played - a silent WebView still owes the user a thump.
- */
-const land = async (firing: AnimationEffect): Promise<void> => {
-    if (firing.soundPath) {
-        try {
-            await playStrikeSound(firing.soundPath);
-        } catch (error) {
-            console.warn("Failed to play sound effect:", error);
-        }
+const playSound = async (firing: AnimationEffect): Promise<void> => {
+    if (!firing.soundPath) return;
+    try {
+        await playStrikeSound(firing.soundPath);
+    } catch (error) {
+        console.warn("Failed to play sound effect:", error);
     }
+};
 
-    if (firing.haptic) {
-        try {
-            await Haptics.impact({ style: ImpactStyle.Heavy });
-        } catch (error) {
-            console.warn("Failed to trigger haptics:", error);
-        }
+/** The thump when the munition connects - owed to the user even if the sound was refused. */
+const thump = async (firing: AnimationEffect): Promise<void> => {
+    if (!firing.haptic) return;
+    try {
+        await Haptics.impact({ style: ImpactStyle.Heavy });
+    } catch (error) {
+        console.warn("Failed to trigger haptics:", error);
     }
 };
 
@@ -57,7 +54,7 @@ export const useOverlayAnimation = (effect: AnimationEffect): UseOverlayAnimatio
     // on every strike instead of on unmount.
     const firingRef = useRef(false);
 
-    // Warm the default effect's audio so the bang lands on `impactAtMs` rather than after it.
+    // Warm the default effect's audio so the sound starts with the animation rather than after it.
     // Callers that pick at the last moment should also preload at their own gesture.
     useEffect(() => {
         preloadStrikeSound(effect);
@@ -66,7 +63,7 @@ export const useOverlayAnimation = (effect: AnimationEffect): UseOverlayAnimatio
     // Cleanup on unmount - and *only* on unmount. This used to depend on [active], which meant
     // its teardown ran on the very `setActive(firing)` that starts a strike: React re-rendered,
     // the dependency went null -> effect, and the cleanup killed the impact and duration timers
-    // that `trigger` had just set. The symptoms were a silent strike (impact timer gone), an
+    // that `trigger` had just set. The symptoms were a missing impact (impact timer gone), an
     // overlay that never cleared and so replayed on the next open (duration timer gone), and a
     // permanently stuck `isAnyAnimationActive` that refused every later strike. It survived
     // review because `trigger` used to await the sound before setting its timers, so the
@@ -100,16 +97,13 @@ export const useOverlayAnimation = (effect: AnimationEffect): UseOverlayAnimatio
             firingRef.current = true;
             setActive(firing);
 
-            // Spend the caller's gesture unlocking the element, because the play() that is
-            // actually heard happens on a timer below and a WebView would refuse it cold.
-            primeStrikeSound(firing);
+            // The sound starts with the animation, not at impact: each file is scored to its own
+            // keyframes, so the charge-up or whoosh leads and the bang inside it lands on cue.
+            void playSound(firing);
 
-            // Sound and haptics are the *impact*, so they wait for it. Firing them here would
-            // put the bang on the muzzle flash - a 1.8s solar lens would detonate at t=0 and
-            // then spend most of two seconds visibly catching up with its own explosion.
             impactRef.current = setTimeout(() => {
                 impactRef.current = null;
-                void land(firing);
+                void thump(firing);
             }, firing.impactAtMs);
 
             // Auto-cleanup after the *fired* effect's duration, not the default's.

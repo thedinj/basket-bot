@@ -4,12 +4,8 @@ Place sound effect files in this directory for use with overlay animations.
 
 ## Expected Files
 
-Nine munitions share two files, mapped by family. Each effect names its own `soundPath`, so
-giving any one of them its own audio later is a one-line edit in `src/animations/effects.ts` and
-nothing else.
-
-- `laser-zap.mp3` — beam family: ORBITAL LANCE, RAILGUN, NULL PULSE, SOLAR LENS, EQUATORIAL GUILLOTINE
-- `explosion.mp3` — impact family: TACTICAL AIRBURST, KINETIC ROD, MIRV SALVO, EVENT HORIZON
+One file per munition, named after its CSS class. Each is timed to its animation from the first
+frame and rendered from the raw clips in `scripts/strike-sounds/` by `scripts/render-strike-sounds.py`, which holds the timings.
 
 ## File Format
 

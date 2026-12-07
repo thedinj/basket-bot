@@ -11,7 +11,10 @@
 export interface AnimationEffect {
     /** CSS class name to apply to overlay */
     cssClass: string;
-    /** Path to sound file in public/ folder (optional) */
+    /**
+     * Path to sound file in public/ folder (optional). Starts with the animation, so any build-up
+     * and the impact are timed inside the file - see scripts/render-strike-sounds.py.
+     */
     soundPath?: string;
     /**
      * Total wall time in milliseconds. `useOverlayAnimation` uses it to self-reset and release
@@ -33,11 +36,6 @@ export interface AnimationEffect {
     impactAtMs: number;
 }
 
-/** Beam-family munitions. */
-const ZAP = "/sounds/laser-zap.mp3";
-/** Impact-family munitions. */
-const BOOM = "/sounds/explosion.mp3";
-
 /**
  * Library of available animation effects.
  */
@@ -48,7 +46,7 @@ export const ANIMATION_EFFECTS = {
      */
     ORBITAL_LANCE: {
         cssClass: "orbital-lance",
-        soundPath: ZAP,
+        soundPath: "/sounds/orbital-lance.mp3",
         duration: 1600, // forward beam (1s) + return scan beam (0.7s, starts at 0.9s)
         haptic: true,
         label: "ORBITAL LANCE",
@@ -61,11 +59,11 @@ export const ANIMATION_EFFECTS = {
      */
     TACTICAL_AIRBURST: {
         cssClass: "tactical-airburst",
-        soundPath: BOOM,
+        soundPath: "/sounds/tactical-airburst.mp3",
         duration: 1200, // flash 0-90ms, fireball 40-590ms, shockwave 120-900ms, fallout to 1200ms
         haptic: true,
         label: "TACTICAL AIRBURST",
-        impactAtMs: 250,
+        impactAtMs: 120,
     },
 
     /**
@@ -74,11 +72,11 @@ export const ANIMATION_EFFECTS = {
      */
     KINETIC_ROD: {
         cssClass: "kinetic-rod",
-        soundPath: BOOM,
+        soundPath: "/sounds/kinetic-rod.mp3",
         duration: 1400, // streak 0-620ms, impact bloom 560-1400ms
         haptic: true,
         label: "KINETIC ROD",
-        impactAtMs: 700,
+        impactAtMs: 620,
     },
 
     /**
@@ -87,7 +85,7 @@ export const ANIMATION_EFFECTS = {
      */
     RAILGUN: {
         cssClass: "railgun",
-        soundPath: ZAP,
+        soundPath: "/sounds/railgun.mp3",
         duration: 1650, // brackets converge 0-700ms, hold 700-850ms, ring 850-1650ms
         haptic: true,
         label: "RAILGUN",
@@ -100,7 +98,7 @@ export const ANIMATION_EFFECTS = {
      */
     MIRV_SALVO: {
         cssClass: "mirv-salvo",
-        soundPath: BOOM,
+        soundPath: "/sounds/mirv-salvo.mp3",
         duration: 1500, // six impacts 120-1040ms, combined flash 1000-1500ms
         haptic: true,
         label: "MIRV SALVO",
@@ -113,7 +111,7 @@ export const ANIMATION_EFFECTS = {
      */
     NULL_PULSE: {
         cssClass: "null-pulse",
-        soundPath: ZAP,
+        soundPath: "/sounds/null-pulse.mp3",
         duration: 900, // drain 0-180ms, hex 100-620ms, restore 620-900ms
         haptic: true,
         label: "NULL PULSE",
@@ -127,7 +125,7 @@ export const ANIMATION_EFFECTS = {
      */
     SOLAR_LENS: {
         cssClass: "solar-lens",
-        soundPath: ZAP,
+        soundPath: "/sounds/solar-lens.mp3",
         duration: 1800, // rays converge 0-1150ms, ignition 1150-1400ms, afterimage to 1800ms
         haptic: true,
         label: "SOLAR LENS",
@@ -141,11 +139,11 @@ export const ANIMATION_EFFECTS = {
      */
     EVENT_HORIZON: {
         cssClass: "event-horizon",
-        soundPath: BOOM,
+        soundPath: "/sounds/event-horizon.mp3",
         duration: 1500, // horizon forms 0-900ms, collapse 900-1180ms, rebound to 1500ms
         haptic: true,
         label: "EVENT HORIZON",
-        impactAtMs: 1000,
+        impactAtMs: 1170,
     },
 
     /**
@@ -157,11 +155,11 @@ export const ANIMATION_EFFECTS = {
      */
     EQUATORIAL_GUILLOTINE: {
         cssClass: "equatorial-guillotine",
-        soundPath: ZAP,
+        soundPath: "/sounds/equatorial-guillotine.mp3",
         duration: 1100, // blade 0-180ms, hold 180-380ms, gap opens 380-1100ms
         haptic: true,
         label: "EQUATORIAL GUILLOTINE",
-        impactAtMs: 650,
+        impactAtMs: 450,
     },
 
     /**
@@ -172,7 +170,7 @@ export const ANIMATION_EFFECTS = {
      */
     LASER_LATTICE: {
         cssClass: "laser-lattice",
-        soundPath: ZAP,
+        soundPath: "/sounds/laser-lattice.mp3",
         duration: 1700, // ranging beam 0-460ms, lattice 340-1360ms, seams 1080-1700ms
         haptic: true,
         label: "LASER LATTICE",

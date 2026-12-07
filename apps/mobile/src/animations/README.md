@@ -41,14 +41,14 @@ off every axis already claimed here.**
 | Munition          | `label`               | Geometry                         | Palette            | Motion               | Signature property            |   ms | impact |
 | ----------------- | --------------------- | -------------------------------- | ------------------ | -------------------- | ----------------------------- | ---: | -----: |
 | Orbital lance     | ORBITAL LANCE         | vertical band                    | purple/white       | `translateY`         | `box-shadow` bloom            | 1600 |   1000 |
-| Tactical airburst | TACTICAL AIRBURST     | radial                           | red/amber          | `scale` out          | `backdrop-filter: brightness` | 1200 |    250 |
-| Kinetic rod       | KINETIC ROD           | diagonal streak, bottom bloom    | blue-white         | diagonal `translate` | bottom-anchored impact        | 1400 |    700 |
+| Tactical airburst | TACTICAL AIRBURST     | radial                           | red/amber          | `scale` out          | `backdrop-filter: brightness` | 1200 |    120 |
+| Kinetic rod       | KINETIC ROD           | diagonal streak, bottom bloom    | blue-white         | diagonal `translate` | bottom-anchored impact        | 1400 |    620 |
 | Railgun           | RAILGUN               | four reticle brackets            | amber              | converge, snap, ring | hard edges, zero blur         | 1650 |    900 |
 | MIRV salvo        | MIRV SALVO            | six points                       | orange/white       | staggered `scale`    | multi-layer stagger           | 1500 |   1100 |
 | Null pulse        | NULL PULSE            | hexagon wireframe                | steel/gray         | expand then collapse | `backdrop-filter: grayscale`  |  900 |    400 |
 | Solar lens        | SOLAR LENS            | converging conic rays            | yellow-white       | `rotate` + tighten   | `conic-gradient` + rotation   | 1800 |   1250 |
-| Event horizon     | EVENT HORIZON         | inward vignette + accretion disc | black/violet-white | `scale` **in**       | `backdrop-filter: blur` ramp  | 1500 |   1000 |
-| Eq. guillotine    | EQUATORIAL GUILLOTINE | razor line, widening gap         | white-hot on black | `scaleY` of a gap    | staccato snap-hold-open       | 1100 |    650 |
+| Event horizon     | EVENT HORIZON         | inward vignette + accretion disc | black/violet-white | `scale` **in**       | `backdrop-filter: blur` ramp  | 1500 |   1170 |
+| Eq. guillotine    | EQUATORIAL GUILLOTINE | razor line, widening gap         | white-hot on black | `scaleY` of a gap    | staccato snap-hold-open       | 1100 |    450 |
 | Laser lattice     | LASER LATTICE         | orthogonal beam mesh             | laser red/white    | `translateZ` + turn  | `perspective` depth           | 1700 |   1200 |
 
 Durations deliberately span 0.9s–1.8s so the _rhythm_ varies, not just the picture.
@@ -103,6 +103,11 @@ read-the-list pause to load.
 
 ## Sound
 
+Every munition has its own file, `public/sounds/<css-class>.mp3`, and the file **starts with the
+animation**: 0s in the file is the first frame of the overlay, and the bang is placed inside it to
+match the keyframes. Only the haptic waits for `impactAtMs`. If you retime an animation, update
+its recipe in `scripts/render-strike-sounds.py` and re-render.
+
 `strikeAudio.ts` keeps one `HTMLAudioElement` per path, created with `preload = "auto"`. Reusing
 elements is safe because the module-level guard means a sound can never overlap itself; each play
 rewinds to `currentTime = 0` first.
@@ -116,7 +121,7 @@ audio work until the first gesture, and those moments are what turn the first st
 from "fetch, decode, then play" into "play". Without it the bang lands _after_ the flash.
 
 Playback failure is not fatal: it rejects, the hook warns and falls back to haptics, and the
-visual still plays. Developing a new effect before its audio exists works fine.
+visual still plays. `effects.test.ts` requires the file to exist and to be unique before merging.
 
 ## Adding a New Animation
 
@@ -126,10 +131,11 @@ visual still plays. Developing a new effect before its audio exists works fine.
    automatically.
 3. **Add `src/components/shared/overlay/yourEffect.css`** and `@import` it from
    `OverlayAnimation.css`. Scope everything to `.overlay-animation.your-class`.
-4. **Handle reduced motion**: leave a restrained variant _outside_
+4. **Add its sound** as `public/sounds/your-class.mp3`, scored to those keyframes.
+5. **Handle reduced motion**: leave a restrained variant _outside_
    `@media (prefers-reduced-motion: no-preference)` and the full spectacle inside. Degrade, do
    not disable — every existing effect does this.
-5. **Review it in the Strike Range**: app menu > About > tap the build row 7x > Strike range.
+6. **Review it in the Strike Range**: app menu > About > tap the build row 7x > Strike range.
    Fire it back to back against the rest of the pool; that is the only way to tell whether it
    actually reads as a different event.
 

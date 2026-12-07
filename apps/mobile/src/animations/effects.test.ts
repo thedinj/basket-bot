@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ANIMATION_EFFECTS, pickStrike, STRIKE_POOL } from "./effects";
 
@@ -23,10 +25,15 @@ describe("animation effects registry", () => {
         expect(effect.label.trim()).not.toBe("");
     });
 
-    it.each(entries)("%s points any sound at the public sounds folder", (_name, effect) => {
-        if (effect.soundPath !== undefined) {
-            expect(effect.soundPath).toMatch(/^\/sounds\/[\w.-]+$/);
-        }
+    // A missing file fails silently at runtime (haptics cover for it), so catch it here.
+    it.each(entries)("%s points at a sound file that exists", (_name, effect) => {
+        expect(effect.soundPath).toMatch(/^\/sounds\/[\w.-]+$/);
+        expect(existsSync(resolve(__dirname, `../../public${effect.soundPath}`))).toBe(true);
+    });
+
+    it("gives every effect its own sound", () => {
+        const sounds = entries.map(([, effect]) => effect.soundPath);
+        expect(new Set(sounds).size).toBe(sounds.length);
     });
 
     /**
