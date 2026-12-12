@@ -2,6 +2,7 @@ import type {
     AppSetting,
     CheckConflictResult,
     DeleteOrphanStoreItemsResponse,
+    ItemPlacement,
     QuantityUnit,
     ShoppingListItem,
     ShoppingListItemInput,
@@ -436,6 +437,21 @@ export class RemoteDatabase implements Database {
                 return response.item;
             },
             { name, aisleId, sectionId }
+        );
+    }
+
+    async placeItemsInAisle(
+        storeId: string,
+        aisleId: string,
+        placements: ItemPlacement[]
+    ): Promise<{ updated: number }> {
+        const url = `/api/stores/${storeId}/aisles/${aisleId}/placements`;
+        return this.executeMutation(
+            "placeItemsInAisle",
+            url,
+            "PUT",
+            () => apiClient.put<{ updated: number }>(url, { placements }),
+            { placements }
         );
     }
 

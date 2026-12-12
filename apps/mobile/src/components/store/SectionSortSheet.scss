@@ -1,0 +1,76 @@
+// "Sort into sections" sheet. Setup is an .editor-form on the 16px gutter; the review is one
+// .ruled-label group per proposed section, rows as [36px checkbox column][name][section select],
+// so names start at 62px like every list with a check column.
+
+.section-sort {
+    --padding-top: 20px;
+    --padding-bottom: 16px;
+}
+
+.editor-form.section-sort__setup {
+    padding-inline: 16px;
+}
+
+.robot-line.section-sort__robot--review {
+    margin: 0 16px 20px;
+}
+
+.ruled-label.section-sort__label {
+    margin: 0 16px 4px;
+}
+
+.section-sort__sections {
+    margin: 8px 0 0;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.section-sort__group + .section-sort__group {
+    margin-top: 20px;
+}
+
+.section-sort__list {
+    margin: 0;
+    padding: 0 16px;
+    list-style: none;
+}
+
+.section-sort__row {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+    column-gap: 10px;
+    align-items: center;
+    min-height: 48px;
+}
+
+.section-sort__row + .section-sort__row {
+    border-top: 1px solid var(--ion-color-step-150);
+}
+
+.section-sort__text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.section-sort__name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.section-sort__from {
+    font-size: 0.8125rem;
+    color: var(--ion-color-medium);
+}
+
+ion-select.section-sort__select {
+    max-width: 45vw;
+    min-height: 44px;
+    font-size: 0.875rem;
+    color: var(--ion-color-secondary);
+}

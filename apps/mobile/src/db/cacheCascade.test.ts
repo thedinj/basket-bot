@@ -299,6 +299,21 @@ const CASCADES: Cascade[] = [
         ],
     },
     {
+        // Re-filing items changes their location label in every picker and regroups the list.
+        name: "usePlaceItemsInAisle",
+        hook: itemHooks.usePlaceItemsInAisle,
+        vars: {
+            storeId: STORE,
+            aisleId: AISLE,
+            placements: [{ itemId: ITEM, sectionId: SECTION }],
+        },
+        invalidates: [
+            queryKeys.items.byStore(STORE),
+            queryKeys.items.withDetails(STORE),
+            queryKeys.shoppingListItems.byStore(STORE),
+        ],
+    },
+    {
         name: "useGetOrCreateStoreItem",
         hook: itemHooks.useGetOrCreateStoreItem,
         vars: { storeId: STORE, name: "Apples" },

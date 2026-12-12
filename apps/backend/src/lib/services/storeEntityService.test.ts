@@ -90,6 +90,13 @@ describe("store access control", () => {
                 name: "X",
                 userId: stranger,
             }),
+        placeItemsInAisle: () =>
+            storeEntityService.placeItemsInAisle({
+                storeId,
+                aisleId: "a",
+                placements: [],
+                userId: stranger,
+            }),
         getShoppingListItems: () => storeEntityService.getShoppingListItems(storeId, stranger),
         updateAisleSortOrder: () =>
             storeEntityService.updateAisleSortOrder({
@@ -1277,5 +1284,164 @@ describe("getOrCreateStoreItemByName", () => {
         expect(
             db.prepare(`SELECT COUNT(*) AS n FROM "StoreItem" WHERE storeId = ?`).get(storeId)
         ).toEqual({ n: 1 });
+    });
+});
+
+describe("placeItemsInAisle", () => {
+    /**
+     * "Sort into sections" re-files a whole aisle in one write. Section normalization must hold
+     * (a sectioned item stores NULL for its own aisle), only this aisle's items move, and the
+     * batch is all-or-nothing on a bad id.
+     */
+    let produce: string;
+    let fruits: string;
+    let herbs: string;
+    let dairy: string;
+    let dairySection: string;
+
+    const locationOf = (id: string) =>
+        db.prepare(`SELECT aisleId, sectionId FROM StoreItem WHERE id = ?`).get(id) as {
+            aisleId: string | null;
+            sectionId: string | null;
+        };
+
+    beforeEach(() => {
+        produce = seedAisle({ storeId, ownerId: owner, name: "Produce" });
+        fruits = seedSection({ storeId, aisleId: produce, ownerId: owner, name: "Fruits" });
+        herbs = seedSection({ storeId, aisleId: produce, ownerId: owner, name: "Fresh herbs" });
+        dairy = seedAisle({ storeId, ownerId: owner, name: "Dairy", sortOrder: 1 });
+        dairySection = seedSection({ storeId, aisleId: dairy, ownerId: owner, name: "Milk" });
+    });
+
+    it("files sectionless items into sections, storing only the section", () => {
+        const apples = seedItem({ storeId, ownerId: owner, name: "Apples", aisleId: produce });
+
+        const result = storeEntityService.placeItemsInAisle({
+            storeId,
+            aisleId: produce,
+            placements: [{ itemId: apples, sectionId: fruits }],
+            userId: owner,
+        });
+
+        expect(result).toEqual({ updated: 1 });
+        expect(locationOf(apples)).toEqual({ aisleId: null, sectionId: fruits });
+    });
+
+    it("moves between sections and back to the bare aisle", () => {
+        const basil = seedItem({ storeId, ownerId: owner, name: "Basil", sectionId: fruits });
+        const tofu = seedItem({ storeId, ownerId: owner, name: "Tofu", sectionId: herbs });
+
+        storeEntityService.placeItemsInAisle({
+            storeId,
+            aisleId: produce,
+            placements: [
+                { itemId: basil, sectionId: herbs },
+                { itemId: tofu, sectionId: null },
+            ],
+            userId: owner,
+        });
+
+        expect(locationOf(basil)).toEqual({ aisleId: null, sectionId: herbs });
+        expect(locationOf(tofu)).toEqual({ aisleId: produce, sectionId: null });
+    });
+
+    it("skips an item that has left the aisle instead of pulling it back", () => {
+        const milk = seedItem({ storeId, ownerId: owner, name: "Milk", aisleId: dairy });
+
+        const result = storeEntityService.placeItemsInAisle({
+            storeId,
+            aisleId: produce,
+            placements: [{ itemId: milk, sectionId: fruits }],
+            userId: owner,
+        });
+
+        expect(result).toEqual({ updated: 0 });
+        expect(locationOf(milk)).toEqual({ aisleId: dairy, sectionId: null });
+    });
+
+    it("refuses a section of another aisle and writes nothing", () => {
+        const apples = seedItem({ storeId, ownerId: owner, name: "Apples", aisleId: produce });
+        const pears = seedItem({ storeId, ownerId: owner, name: "Pears", aisleId: produce });
+
+        expect(() =>
+            storeEntityService.placeItemsInAisle({
+                storeId,
+                aisleId: produce,
+                placements: [
+                    { itemId: apples, sectionId: fruits },
+                    { itemId: pears, sectionId: dairySection },
+                ],
+                userId: owner,
+            })
+        ).toThrow(ValidationError);
+        expect(locationOf(apples)).toEqual({ aisleId: produce, sectionId: null });
+    });
+
+    it("refuses the same item twice", () => {
+        const apples = seedItem({ storeId, ownerId: owner, name: "Apples", aisleId: produce });
+
+        expect(() =>
+            storeEntityService.placeItemsInAisle({
+                storeId,
+                aisleId: produce,
+                placements: [
+                    { itemId: apples, sectionId: fruits },
+                    { itemId: apples, sectionId: herbs },
+                ],
+                userId: owner,
+            })
+        ).toThrow(ValidationError);
+    });
+
+    it("treats another store's aisle, section or item as not found", () => {
+        const otherStore = seedStore({ ownerId: owner });
+        const theirAisle = seedAisle({ storeId: otherStore, ownerId: owner, name: "Produce" });
+        const theirSection = seedSection({
+            storeId: otherStore,
+            aisleId: theirAisle,
+            ownerId: owner,
+        });
+        const theirItem = seedItem({ storeId: otherStore, ownerId: owner, aisleId: theirAisle });
+        const apples = seedItem({ storeId, ownerId: owner, name: "Apples", aisleId: produce });
+
+        const place = (aisleId: string, itemId: string, sectionId: string | null) => () =>
+            storeEntityService.placeItemsInAisle({
+                storeId,
+                aisleId,
+                placements: [{ itemId, sectionId }],
+                userId: owner,
+            });
+
+        expect(place(theirAisle, apples, null)).toThrow(NotFoundError);
+        expect(place(produce, theirItem, fruits)).toThrow(NotFoundError);
+        expect(place(produce, apples, theirSection)).toThrow(NotFoundError);
+        expect(locationOf(theirItem)).toEqual({ aisleId: theirAisle, sectionId: null });
+    });
+
+    it("publishes one `layout` event per batch, after commit, and none when nothing moved", () => {
+        const apples = seedItem({ storeId, ownerId: owner, name: "Apples", aisleId: produce });
+        const pears = seedItem({ storeId, ownerId: owner, name: "Pears", aisleId: produce });
+        const milk = seedItem({ storeId, ownerId: owner, name: "Milk", aisleId: dairy });
+        const recorder = recordStoreEvents(storeId);
+
+        storeEntityService.placeItemsInAisle({
+            storeId,
+            aisleId: produce,
+            placements: [
+                { itemId: apples, sectionId: fruits },
+                { itemId: pears, sectionId: fruits },
+            ],
+            userId: owner,
+        });
+        storeEntityService.placeItemsInAisle({
+            storeId,
+            aisleId: produce,
+            placements: [{ itemId: milk, sectionId: fruits }],
+            userId: owner,
+        });
+
+        expect(recorder.pairs()).toEqual([[storeId, "layout"]]);
+        expect(recorder.events[0].inTransaction).toBe(false);
+        recorder.stop();
     });
 });

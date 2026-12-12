@@ -1,4 +1,4 @@
-import type { StoreItem, StoreItemWithDetails } from "@basket-bot/core";
+import type { ItemPlacement, StoreItem, StoreItemWithDetails } from "@basket-bot/core";
 import { formatItemName, itemMatchKey } from "@basket-bot/core";
 import { db } from "../db/db";
 import { intToBool } from "../utils/sqliteUtils";
@@ -260,6 +260,50 @@ export function getOrphanItems(storeId: string): StoreItem[] {
         isHidden: intToBool(row.isHidden),
         isFavorite: intToBool(row.isFavorite),
     }));
+}
+
+/**
+ * Re-files items within one aisle, in one transaction: a placement with a section stores only the
+ * section (the section's aisle is authoritative, so `aisleId` is NULL); one without stores the
+ * aisle and clears the section.
+ *
+ * Only an item that is still in `aisleId` — directly or through one of its sections — is touched,
+ * so an item someone moved to another aisle meanwhile keeps that move. Returns how many rows
+ * changed.
+ */
+export function setItemPlacementsInAisle(params: {
+    storeId: string;
+    aisleId: string;
+    placements: ItemPlacement[];
+    updatedById: string;
+}): number {
+    const now = new Date().toISOString();
+    const update = db.prepare(
+        `UPDATE StoreItem
+         SET aisleId = ?, sectionId = ?, updatedById = ?, updatedAt = ?
+         WHERE id = ?
+           AND storeId = ?
+           AND (aisleId = ? OR sectionId IN (SELECT id FROM StoreSection WHERE aisleId = ?))`
+    );
+
+    const applyAll = db.transaction(() => {
+        let changed = 0;
+        for (const placement of params.placements) {
+            changed += update.run(
+                placement.sectionId ? null : params.aisleId,
+                placement.sectionId,
+                params.updatedById,
+                now,
+                placement.itemId,
+                params.storeId,
+                params.aisleId,
+                params.aisleId
+            ).changes;
+        }
+        return changed;
+    });
+
+    return applyAll();
 }
 
 /** Deletes only the given ids that still satisfy `ORPHAN_PREDICATE`. Returns how many went. */

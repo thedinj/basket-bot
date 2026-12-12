@@ -2,6 +2,7 @@ import type {
     AppSetting,
     CheckConflictResult,
     DeleteOrphanStoreItemsResponse,
+    ItemPlacement,
     QuantityUnit,
     ShoppingListItem,
     ShoppingListItemInput,
@@ -230,6 +231,16 @@ export interface EntityDatabase {
         aisleId?: string | null,
         sectionId?: string | null
     ): Promise<StoreItem>;
+
+    /**
+     * Re-file many items within one aisle at once: each to one of the aisle's sections, or to
+     * the aisle with no section (`sectionId: null`). Items that have left the aisle are skipped.
+     */
+    placeItemsInAisle(
+        storeId: string,
+        aisleId: string,
+        placements: ItemPlacement[]
+    ): Promise<{ updated: number }>;
 
     /**
      * Fold one store item into another. `id` is deleted and its shopping-list rows repoint

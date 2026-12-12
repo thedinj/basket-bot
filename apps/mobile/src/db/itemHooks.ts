@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api/client";
-import type { StoreItemWithDetails } from "@basket-bot/core";
+import type { ItemPlacement, StoreItemWithDetails } from "@basket-bot/core";
 import {
     useQueryClient,
     useMutation as useTanstackMutation,
@@ -121,6 +121,39 @@ export function useUpdateItem() {
                 queryKey: queryKeys.items.detail(variables.id),
             });
             // Also invalidate shopping list items since they display store item data
+            queryClient.invalidateQueries({
+                queryKey: queryKeys.shoppingListItems.byStore(variables.storeId),
+            });
+        },
+    });
+}
+
+/**
+ * Hook to re-file many items within one aisle at once ("Sort into sections"). Placement feeds
+ * every item picker's location label and the shopping list's grouping, so all three refetch.
+ */
+export function usePlaceItemsInAisle() {
+    const database = useDatabase();
+    const queryClient = useQueryClient();
+
+    return useTanstackMutation({
+        mutationFn: ({
+            storeId,
+            aisleId,
+            placements,
+        }: {
+            storeId: string;
+            aisleId: string;
+            placements: ItemPlacement[];
+        }) => database.placeItemsInAisle(storeId, aisleId, placements),
+        meta: { operation: "sort items into sections" },
+        onSuccess: (_, variables) => {
+            queryClient.invalidateQueries({
+                queryKey: queryKeys.items.byStore(variables.storeId),
+            });
+            queryClient.invalidateQueries({
+                queryKey: queryKeys.items.withDetails(variables.storeId),
+            });
             queryClient.invalidateQueries({
                 queryKey: queryKeys.shoppingListItems.byStore(variables.storeId),
             });

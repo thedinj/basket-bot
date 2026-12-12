@@ -1,5 +1,6 @@
 import type {
     CheckConflictResult,
+    ItemPlacement,
     ShoppingListItem,
     ShoppingListItemInput,
     ShoppingListItemWithDetails,
@@ -595,6 +596,50 @@ export function getOrCreateStoreItemByName(params: {
     // Either a new item or a moved one: both change what the list groups and labels by.
     publishStoreChange([item.storeId], "layout");
     return item;
+}
+
+/**
+ * Re-files many items within one aisle at once ("Sort into sections"). Every item must be this
+ * store's, and every section this aisle's: a foreign id is a 404 and a section of another aisle
+ * is a malformed request, and either refuses the whole batch. An item that has since left the
+ * aisle is skipped rather than pulled back. One `layout` event covers the batch.
+ */
+export function placeItemsInAisle(params: {
+    storeId: string;
+    aisleId: string;
+    placements: ItemPlacement[];
+    userId: string;
+}): { updated: number } {
+    verifyStoreAccess(params.storeId, params.userId);
+    requireAisleInStore(params.aisleId, params.storeId);
+
+    const seen = new Set<string>();
+    for (const placement of params.placements) {
+        if (seen.has(placement.itemId)) {
+            throw new ValidationError("Each item can be placed only once");
+        }
+        seen.add(placement.itemId);
+        requireRowInStore(itemRepo.getItemById(placement.itemId), params.storeId, "Item");
+        if (placement.sectionId) {
+            const section = requireRowInStore(
+                sectionRepo.getSectionById(placement.sectionId),
+                params.storeId,
+                "Section"
+            );
+            if (section.aisleId !== params.aisleId) {
+                throw new ValidationError("Section does not belong to the given aisle");
+            }
+        }
+    }
+
+    const updated = itemRepo.setItemPlacementsInAisle({
+        storeId: params.storeId,
+        aisleId: params.aisleId,
+        placements: params.placements,
+        updatedById: params.userId,
+    });
+    if (updated > 0) publishStoreChange([params.storeId], "layout");
+    return { updated };
 }
 
 // ========== Shopping List Operations ==========

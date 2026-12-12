@@ -251,6 +251,23 @@ export const storeItemWithDetailsSchema = storeItemSchema.extend({
 
 export type StoreItemWithDetails = z.infer<typeof storeItemWithDetailsSchema>;
 
+/**
+ * One item's new place within an aisle: a section of that aisle, or `null` for the aisle itself
+ * with no section. Used by "Sort into sections", which only ever re-files items inside one aisle.
+ */
+export const itemPlacementSchema = z.object({
+    itemId: z.string().uuid(),
+    sectionId: z.string().uuid().nullable(),
+});
+
+export type ItemPlacement = z.infer<typeof itemPlacementSchema>;
+
+export const placeItemsInAisleRequestSchema = z.object({
+    placements: z.array(itemPlacementSchema).min(1, "Nothing to place").max(2000),
+});
+
+export type PlaceItemsInAisleRequest = z.infer<typeof placeItemsInAisleRequestSchema>;
+
 export const searchStoreItemsRequestSchema = z.object({
     storeId: z.string().uuid(),
     searchTerm: minMaxLengthString(1, MAX_NAME_LENGTH, "Search term"),
