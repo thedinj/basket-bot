@@ -101,19 +101,6 @@ ion-reorder-group > .aisle-row.reorder-selected {
     color: var(--ion-color-medium);
 }
 
-// The robot "Sort into sections" button in an aisle bar's end slot (Reorder Sections mode, aisles
-// that have sections). A .row-button, which loads later and resets display/width/colour, hence
-// the compound selector.
-.row-button.aisle-row__sort {
-    display: grid;
-    place-items: center;
-    width: 36px;
-    height: 44px;
-    border-radius: 8px;
-    font-size: 1.25rem;
-    color: var(--ion-color-secondary);
-}
-
 // ── Skeleton ─────────────────────────────────────────────────────────────────
 
 .aisle-row__skeleton-plate {

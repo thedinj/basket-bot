@@ -157,7 +157,7 @@ export const SectionSortSheet: React.FC<SectionSortSheetProps> = ({
     return (
         <IonModal isOpen={aisle !== null} onDidDismiss={onDismiss}>
             <ModalHeader
-                title={outcome ? `Review ${aisle?.name ?? ""}` : "Sort into sections"}
+                title={outcome ? `Review ${aisle?.name ?? ""}` : "Auto-Section"}
                 onClose={onDismiss}
             />
             <IonContent className="section-sort">

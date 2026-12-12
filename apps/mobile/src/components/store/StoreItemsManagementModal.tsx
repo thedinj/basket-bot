@@ -18,11 +18,18 @@ import { add, nuclear, pricetagsOutline, searchOutline, star } from "ionicons/ic
 import pluralize from "pluralize";
 import React, { Suspense, useCallback, useMemo, useState } from "react";
 import { useDebounce } from "use-debounce";
-import { useStore, useStoreItemsWithDetails } from "../../db/hooks";
+import type { StoreAisle } from "@basket-bot/core";
+import {
+    useStore,
+    useStoreAisles,
+    useStoreItemsWithDetails,
+    useStoreSections,
+} from "../../db/hooks";
 import { queryKeys } from "../../db/queryKeys";
 import { StoreItemWithDetails } from "../../db/types";
 import RefreshConfig from "../../hooks/refresh/RefreshConfig";
 import { useToast } from "../../hooks/useToast";
+import { LLM_ICON_SRC } from "../../llm/shared/constants";
 import { GlobalActions } from "../layout/GlobalActions";
 import ActionSlotButton from "../shared/ActionSlotButton";
 import { FabSpacer } from "../shared/FabSpacer";
@@ -39,6 +46,7 @@ import StoreItemRow from "../storeitem/StoreItemRow";
 import { useShoppingListItemMap } from "../storeitem/useShoppingListItemMap";
 import { useStoreItemOperations } from "../storeitem/useStoreItemOperations";
 import { ItemsBlockHeader } from "./ItemsBlockHeader";
+import { SectionSortSheet } from "./SectionSortSheet";
 
 import "./StoreItemsManagementModal.scss";
 
@@ -130,6 +138,8 @@ const StoreItemsManagementModalContent: React.FC<StoreItemsManagementModalConten
 }) => {
     const { data: store, isLoading: storeLoading } = useStore(storeId);
     const { data: items, isLoading } = useStoreItemsWithDetails(storeId);
+    const { data: aisles } = useStoreAisles(storeId);
+    const { data: sections } = useStoreSections(storeId);
     const shoppingListItemMap = useShoppingListItemMap(storeId);
     const {
         handleToggleFavorite,
@@ -152,6 +162,14 @@ const StoreItemsManagementModalContent: React.FC<StoreItemsManagementModalConten
 
     const openObliterateModal = useCallback(() => setIsObliterateModalOpen(true), []);
     const closeObliterateModal = useCallback(() => setIsObliterateModalOpen(false), []);
+
+    const [sortingAisle, setSortingAisle] = useState<StoreAisle | null>(null);
+    // Bumped on every open (not on close, so the sheet can animate out): a fresh sheet per run.
+    const [sortRun, setSortRun] = useState(0);
+    const openSectionSort = useCallback((aisle: StoreAisle) => {
+        setSortRun((run) => run + 1);
+        setSortingAisle(aisle);
+    }, []);
 
     // Filter and split items into favorites and all, then create groups
     const { favoriteGroups, allGroups, favoriteCount, allCount } = useMemo(() => {
@@ -214,13 +232,40 @@ const StoreItemsManagementModalContent: React.FC<StoreItemsManagementModalConten
             }
         }
 
+        // "Auto-Section" on every All Items aisle header whose aisle has sections to sort into.
+        // Hidden while searching, like Obliterate Unused: the sheet always works on the whole
+        // aisle, not the filtered subset under the header.
+        if (!debouncedSearchTerm.trim()) {
+            const aislesWithSections = new Set((sections ?? []).map((s) => s.aisleId));
+            for (const aisle of aisles ?? []) {
+                const header = allGroups.find((g) => g.id === `aisle-${aisle.id}`)?.header;
+                if (header && aislesWithSections.has(aisle.id)) {
+                    header.actionSlot = (
+                        <ActionSlotButton
+                            label="Auto-Section"
+                            iconSrc={LLM_ICON_SRC}
+                            onClick={() => openSectionSort(aisle)}
+                        />
+                    );
+                }
+            }
+        }
+
         return {
             favoriteGroups,
             allGroups,
             favoriteCount: favorites.length,
             allCount: all.length,
         };
-    }, [items, debouncedSearchTerm, shoppingListItemMap, openObliterateModal]);
+    }, [
+        items,
+        aisles,
+        sections,
+        debouncedSearchTerm,
+        shoppingListItemMap,
+        openObliterateModal,
+        openSectionSort,
+    ]);
 
     const openCreateModal = useCallback(() => {
         setEditingItem(null);
@@ -316,6 +361,8 @@ const StoreItemsManagementModalContent: React.FC<StoreItemsManagementModalConten
                 queryKeys={[
                     queryKeys.stores.detail(storeId),
                     queryKeys.items.withDetails(storeId),
+                    queryKeys.aisles.byStore(storeId),
+                    queryKeys.sections.byStore(storeId),
                     queryKeys.shoppingListItems.byStore(storeId),
                 ]}
             >
@@ -408,6 +455,13 @@ const StoreItemsManagementModalContent: React.FC<StoreItemsManagementModalConten
                         isOpen={isObliterateModalOpen}
                         onClose={closeObliterateModal}
                         storeId={storeId}
+                    />
+
+                    <SectionSortSheet
+                        key={sortRun}
+                        storeId={storeId}
+                        aisle={sortingAisle}
+                        onDismiss={() => setSortingAisle(null)}
                     />
 
                     <IonAlert

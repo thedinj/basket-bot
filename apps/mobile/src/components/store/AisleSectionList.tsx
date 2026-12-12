@@ -9,7 +9,7 @@ import {
     useStoreAisles,
     useStoreSections,
 } from "../../db/hooks";
-import type { StoreAisle, StoreSection } from "../../db/types";
+import type { StoreSection } from "../../db/types";
 import TabEmptyState from "../shared/TabEmptyState";
 import { AisleItem } from "./AisleItem";
 import { AisleSectionListSkeleton } from "./AisleSectionListSkeleton";
@@ -19,12 +19,7 @@ import { SectionItem } from "./SectionItem";
 import { ReorderMode, useStoreManagement } from "./StoreManagementContext";
 import "./AisleSectionList.scss";
 
-interface AisleSectionListProps {
-    /** Opens "Sort into sections" for an aisle; offered on aisles that have sections. */
-    onSortIntoSections?: (aisle: StoreAisle) => void;
-}
-
-const AisleSectionList: React.FC<AisleSectionListProps> = ({ onSortIntoSections }) => {
+const AisleSectionList: React.FC = () => {
     const { storeId, mode, setMode } = useStoreManagement();
     const { data: aisles, isLoading: aislesLoading } = useStoreAisles(storeId);
     const { data: sections, isLoading: sectionsLoading } = useStoreSections(storeId);
@@ -208,15 +203,7 @@ const AisleSectionList: React.FC<AisleSectionListProps> = ({ onSortIntoSections 
                             const aisleSections = sections.filter((s) => s.aisleId === aisle.id);
                             return (
                                 <React.Fragment key={aisle.id}>
-                                    <AisleItem
-                                        aisle={aisle}
-                                        showReorderHandle={false}
-                                        onSortIntoSections={
-                                            aisleSections.length > 0
-                                                ? onSortIntoSections
-                                                : undefined
-                                        }
-                                    />
+                                    <AisleItem aisle={aisle} showReorderHandle={false} />
                                     {aisleSections.map((section) => (
                                         <SectionItem
                                             key={section.id}

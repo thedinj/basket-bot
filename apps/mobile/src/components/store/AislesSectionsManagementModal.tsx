@@ -1,6 +1,5 @@
 import { IonContent, IonFab, IonFabButton, IonIcon, IonModal } from "@ionic/react";
 import { add } from "ionicons/icons";
-import type { StoreAisle } from "@basket-bot/core";
 import React, { useCallback, useState } from "react";
 import { useStore, useStoreAisles, useUpdateAisle } from "../../db/hooks";
 import { queryKeys } from "../../db/queryKeys";
@@ -15,7 +14,6 @@ import { FabSpacer } from "../shared/FabSpacer";
 import { ModalHeader } from "../shared/ModalHeader";
 import PullToRefresh from "../shared/PullToRefresh";
 import { AisleEmojiReviewSheet } from "./AisleEmojiReviewSheet";
-import { SectionSortSheet } from "./SectionSortSheet";
 import AisleSectionList from "./AisleSectionList";
 import { useStoreManagement } from "./StoreManagementContext";
 import { StoreManagementProvider } from "./StoreManagementProvider";
@@ -35,13 +33,6 @@ const AislesSectionsManagementModalContent: React.FC<AislesSectionsManagementMod
     const { showError, showSuccess } = useToast();
     const [suggestions, setSuggestions] = useState<AisleEmojiSuggestion[] | null>(null);
     const [isApplying, setIsApplying] = useState(false);
-    const [sortingAisle, setSortingAisle] = useState<StoreAisle | null>(null);
-    // Bumped on every open (not on close, so the sheet can animate out): a fresh sheet per run.
-    const [sortRun, setSortRun] = useState(0);
-    const openSectionSort = useCallback((aisle: StoreAisle) => {
-        setSortRun((run) => run + 1);
-        setSortingAisle(aisle);
-    }, []);
 
     const handleSuggestEmoji = useCallback(async () => {
         if (aislesNeedingEmoji(aisles ?? []).length === 0) {
@@ -118,7 +109,7 @@ const AislesSectionsManagementModalContent: React.FC<AislesSectionsManagementMod
                 <div className="aisle-emoji-suggest">
                     <LLMButton onClick={handleSuggestEmoji}>Suggest aisle emoji</LLMButton>
                 </div>
-                <AisleSectionList onSortIntoSections={openSectionSort} />
+                <AisleSectionList />
                 <FabSpacer />
                 <IonFab slot="fixed" vertical="bottom" horizontal="end">
                     <IonFabButton
@@ -134,12 +125,6 @@ const AislesSectionsManagementModalContent: React.FC<AislesSectionsManagementMod
                     isApplying={isApplying}
                     onApply={handleApplyEmoji}
                     onDismiss={() => setSuggestions(null)}
-                />
-                <SectionSortSheet
-                    key={sortRun}
-                    storeId={storeId}
-                    aisle={sortingAisle}
-                    onDismiss={() => setSortingAisle(null)}
                 />
             </IonContent>
         </RefreshConfig>
