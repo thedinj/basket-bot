@@ -30,6 +30,7 @@ import { usePreference } from "../hooks/usePreference";
 import { useUnitItems } from "../hooks/useUnitItems";
 import { useHousehold } from "../households/useHousehold";
 import { LLMFabButton } from "../llm/shared";
+import { toRawIngredient } from "../utils/ingredientRouting";
 import {
     DEFAULT_FILTERS,
     DEFAULT_SORT,
@@ -98,19 +99,9 @@ const RecipesPageContent: React.FC = () => {
 
     const rawIngredients = useMemo(
         () =>
-            (routingRecipe?.ingredients ?? []).map((i) => {
-                const hasShoppingOverride = i.shoppingQty !== null || i.shoppingUnitId !== null;
-                return {
-                    id: i.id,
-                    recipeId: i.recipeId,
-                    name: i.shoppingName ?? i.name,
-                    recipeName: routingRecipe!.name,
-                    qty: hasShoppingOverride ? i.shoppingQty : i.qty,
-                    unitId: hasShoppingOverride ? (i.shoppingUnitId ?? null) : (i.unitId ?? null),
-                    excluded: i.excluded,
-                    isUnsure: !!i.isUnsure,
-                };
-            }),
+            routingRecipe
+                ? routingRecipe.ingredients.map((i) => toRawIngredient(routingRecipe, i))
+                : [],
         [routingRecipe]
     );
 

@@ -6,7 +6,12 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { applyShoppingMap, type ParsedRecipe, type ShoppingMapResponse } from "./recipeImport";
+import {
+    applyShoppingMap,
+    importedShoppingForm,
+    type ParsedRecipe,
+    type ShoppingMapResponse,
+} from "./recipeImport";
 
 const ingredient = (name: string, qty: number | null, unit: string | null) => ({
     name,
@@ -85,5 +90,31 @@ describe("applyShoppingMap", () => {
         // Only one ingredient in the group carries a real purchase.
         const excludedCount = result.ingredients.filter((i) => i.excluded).length;
         expect(excludedCount).toBe(2);
+    });
+});
+
+describe("importedShoppingForm", () => {
+    const juice = ingredient("Lemon juice", 0.25, "cup");
+
+    it("is null when the list will carry the recipe line as is", () => {
+        expect(importedShoppingForm(juice)).toBeNull();
+        // Saving drops a shopping unit that has no quantity, so the preview must not show it.
+        expect(importedShoppingForm({ ...juice, shoppingUnit: "bag" })).toBeNull();
+    });
+
+    it("does not borrow the recipe's unit for a bare shopping count", () => {
+        expect(importedShoppingForm({ ...juice, shoppingName: "Lemon", shoppingQty: 1 })).toEqual({
+            name: "Lemon",
+            qty: 1,
+            unit: null,
+        });
+    });
+
+    it("keeps the recipe amount when only the name changes", () => {
+        expect(importedShoppingForm({ ...juice, shoppingName: "Lemon" })).toEqual({
+            name: "Lemon",
+            qty: 0.25,
+            unit: "cup",
+        });
     });
 });

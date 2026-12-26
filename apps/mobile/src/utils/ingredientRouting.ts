@@ -8,8 +8,11 @@
  * (see `partitionBySnooze` in `shoppingListDerivations.ts`): two copies of a rule drift,
  * and the screens then disagree about what the user selected. Both now call in here.
  *
- * Two rules live in this file and nowhere else:
+ * Three rules live in this file and nowhere else:
  *
+ * - **Routing screens show what will be bought, not what the recipe says.** An ingredient's
+ *   "Shop as" override is what the backend puts on the list, so build every `RawIngredient`
+ *   with `toRawIngredient` rather than reading `name`/`qty`/`unitId` off the recipe.
  * - **`DEFAULT_STORE` is a sentinel, not a store id.** The routing UI stores it against an
  *   ingredient to mean "wherever the default is", so it must be swapped for the real
  *   default store id before anything downstream treats it as an id. A `null` store means
@@ -18,9 +21,11 @@
  *   otherwise yields values like `0.30000000000000004` in the UI and on the shopping list.
  */
 
+import type { RecipeIngredient, RecipeWithDetails } from "@basket-bot/core";
+
 export const DEFAULT_STORE = "__default__";
 
-/** An ingredient as it comes off a recipe, before routing decisions are applied. */
+/** An ingredient in its shopping form, before routing decisions are applied. */
 export interface RawIngredient {
     id: string;
     recipeId: string;
@@ -55,6 +60,28 @@ export interface IngredientRoutingContext {
     /** Ingredient ids the user flagged as uncertain. */
     unsureSet: Set<string>;
 }
+
+/**
+ * A recipe ingredient in the form it will be bought: its "Shop as" name and amount where set,
+ * the recipe's own otherwise. Mirrors what the backend writes to the list on dispatch, where
+ * quantity and unit are overridden as a pair: "0.25 cup" shopped as a bare "1" has no unit.
+ */
+export const toRawIngredient = (
+    recipe: Pick<RecipeWithDetails, "id" | "name">,
+    ingredient: RecipeIngredient
+): RawIngredient => {
+    const hasAmountOverride = ingredient.shoppingQty !== null || ingredient.shoppingUnitId !== null;
+    return {
+        id: ingredient.id,
+        recipeId: recipe.id,
+        name: ingredient.shoppingName ?? ingredient.name,
+        recipeName: recipe.name,
+        qty: hasAmountOverride ? ingredient.shoppingQty : ingredient.qty,
+        unitId: hasAmountOverride ? ingredient.shoppingUnitId : ingredient.unitId,
+        excluded: ingredient.excluded,
+        isUnsure: !!ingredient.isUnsure,
+    };
+};
 
 /**
  * Multiply a quantity by a scale factor, rounded to four significant figures.

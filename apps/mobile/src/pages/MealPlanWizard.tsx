@@ -42,6 +42,7 @@ import {
     DEFAULT_STORE,
     countRoutedIngredients,
     resolveIngredient,
+    toRawIngredient,
     type ResolvedIngredient,
 } from "../utils/ingredientRouting";
 import {
@@ -328,22 +329,7 @@ const MealPlanWizard: React.FC<{ isOpen: boolean; onDismiss: () => void }> = ({
             // Scaling is per recipe, so each slot's ingredients resolve with their own factor.
             const factor = scaleFactors.get(recipe.id) ?? 1;
             for (const ing of recipe.ingredients) {
-                result.push(
-                    resolveIngredient(
-                        {
-                            id: ing.id,
-                            recipeId: recipe.id,
-                            name: ing.name,
-                            recipeName: recipe.name,
-                            qty: ing.qty,
-                            unitId: ing.unitId ?? null,
-                            excluded: ing.excluded,
-                            isUnsure: routing.unsureSet.has(ing.id),
-                        },
-                        context,
-                        factor
-                    )
-                );
+                result.push(resolveIngredient(toRawIngredient(recipe, ing), context, factor));
             }
         }
         return result;

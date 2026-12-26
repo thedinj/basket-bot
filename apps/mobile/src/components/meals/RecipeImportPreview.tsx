@@ -1,7 +1,7 @@
 import { IonIcon } from "@ionic/react";
 import clsx from "clsx";
 import { arrowForward } from "ionicons/icons";
-import type { ParsedRecipe, ParsedRecipeIngredient } from "../../llm/features/recipeImport";
+import { importedShoppingForm, type ParsedRecipe } from "../../llm/features/recipeImport";
 import { formatQuantityWithUnit } from "../../utils/quantity";
 import IncludeToggleButton from "../shared/IncludeToggleButton";
 import SkippedBadge from "../shared/SkippedBadge";
@@ -16,12 +16,6 @@ interface RecipeImportPreviewProps {
     onToggleExcluded: (idx: number, excluded: boolean) => void;
     onToggleUnsure: (idx: number) => void;
 }
-
-/** True when the shopping-list form of the ingredient differs from the recipe's. */
-const hasShoppingOverride = (ing: ParsedRecipeIngredient): boolean =>
-    !!ing.shoppingName ||
-    (ing.shoppingQty !== null && ing.shoppingQty !== undefined) ||
-    !!ing.shoppingUnit;
 
 /**
  * The extracted recipe, for review before it opens in the editor. Rows follow the
@@ -62,12 +56,10 @@ const RecipeImportPreview: React.FC<RecipeImportPreviewProps> = ({
                         {recipe.ingredients.map((ing, idx) => {
                             const excluded = excludedIds.has(idx);
                             const amount = formatQuantityWithUnit(ing.qty, ing.unit);
-                            const shoppingOverride = hasShoppingOverride(ing);
-                            const shoppingName = ing.shoppingName ?? ing.name;
-                            const shoppingAmount = formatQuantityWithUnit(
-                                ing.shoppingQty ?? ing.qty,
-                                ing.shoppingUnit ?? ing.unit
-                            );
+                            const shoppingForm = importedShoppingForm(ing);
+                            const shoppingAmount =
+                                shoppingForm &&
+                                formatQuantityWithUnit(shoppingForm.qty, shoppingForm.unit);
                             return (
                                 <li
                                     key={idx}
@@ -77,7 +69,7 @@ const RecipeImportPreview: React.FC<RecipeImportPreviewProps> = ({
                                         <IncludeToggleButton
                                             included={!excluded}
                                             onClick={() => onToggleExcluded(idx, !excluded)}
-                                            label={shoppingName}
+                                            label={shoppingForm?.name ?? ing.name}
                                         />
                                         <UnsureToggleButton
                                             active={unsureIds.has(idx)}
@@ -88,7 +80,7 @@ const RecipeImportPreview: React.FC<RecipeImportPreviewProps> = ({
                                         <span className="review-row__name">{ing.name}</span>
                                         {amount && <span className="qty">{amount}</span>}
                                         {ing.excluded && <SkippedBadge />}
-                                        {shoppingOverride && (
+                                        {shoppingForm && (
                                             <span className="review-row__note recipe-import-row__buy">
                                                 <IonIcon icon={arrowForward} aria-hidden="true" />
                                                 <span className="sr-only">On the list as</span>
@@ -97,7 +89,7 @@ const RecipeImportPreview: React.FC<RecipeImportPreviewProps> = ({
                                                         {shoppingAmount}
                                                     </span>
                                                 )}
-                                                <span>{shoppingName}</span>
+                                                <span>{shoppingForm.name}</span>
                                             </span>
                                         )}
                                     </p>

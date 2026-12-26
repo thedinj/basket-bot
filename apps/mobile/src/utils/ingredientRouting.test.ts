@@ -9,6 +9,7 @@
  * is silently dropped from the order.
  */
 
+import type { RecipeIngredient } from "@basket-bot/core";
 import { describe, expect, it } from "vitest";
 import {
     DEFAULT_STORE,
@@ -17,6 +18,7 @@ import {
     resolveIngredients,
     resolveStoreId,
     scaleQuantity,
+    toRawIngredient,
     type IngredientRoutingContext,
     type RawIngredient,
 } from "./ingredientRouting";
@@ -38,6 +40,52 @@ const context = (overrides: Partial<IngredientRoutingContext> = {}): IngredientR
     defaultStoreId: "store-default",
     unsureSet: new Set(),
     ...overrides,
+});
+
+describe("toRawIngredient", () => {
+    const recipe = { id: "recipe-1", name: "Meatloaf" };
+    const recipeIngredient = (overrides: Partial<RecipeIngredient> = {}): RecipeIngredient => ({
+        id: "ing-1",
+        recipeId: "recipe-1",
+        name: "Finely chopped onion",
+        shoppingName: null,
+        qty: 0.5,
+        shoppingQty: null,
+        unitId: "cup",
+        shoppingUnitId: null,
+        sortOrder: 0,
+        notes: null,
+        excluded: false,
+        isUnsure: null,
+        createdById: "user-1",
+        updatedById: "user-1",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+        ...overrides,
+    });
+
+    it("uses the recipe's own name and amount when there is no override", () => {
+        expect(toRawIngredient(recipe, recipeIngredient())).toMatchObject({
+            name: "Finely chopped onion",
+            recipeName: "Meatloaf",
+            qty: 0.5,
+            unitId: "cup",
+        });
+    });
+
+    it("shows the shopping name and amount, without borrowing the recipe's unit", () => {
+        expect(
+            toRawIngredient(recipe, recipeIngredient({ shoppingName: "Onion", shoppingQty: 1 }))
+        ).toMatchObject({ name: "Onion", qty: 1, unitId: null });
+    });
+
+    it("keeps the recipe amount when only the name is overridden", () => {
+        expect(toRawIngredient(recipe, recipeIngredient({ shoppingName: "Onion" }))).toMatchObject({
+            name: "Onion",
+            qty: 0.5,
+            unitId: "cup",
+        });
+    });
 });
 
 describe("resolveStoreId", () => {

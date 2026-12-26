@@ -38,6 +38,24 @@ export type ParsedRecipe = z.infer<typeof parsedRecipeSchema>;
 export type RecipeImportResponse = z.infer<typeof recipeImportResponseSchema>;
 
 /**
+ * How an extracted ingredient will read on the shopping list, or null when that is no
+ * different from the recipe line. Quantity and unit are replaced as a pair ("0.25 cup lemon
+ * juice" shops as "1 Lemon", not "1 cup Lemon"), and a shopping unit without a quantity is
+ * ignored, because saving the import drops it.
+ */
+export const importedShoppingForm = (
+    ing: ParsedRecipeIngredient
+): { name: string; qty: number | null; unit: string | null } | null => {
+    const hasAmountOverride = !!ing.shoppingQty;
+    if (!ing.shoppingName && !hasAmountOverride) return null;
+    return {
+        name: ing.shoppingName || ing.name,
+        qty: hasAmountOverride ? (ing.shoppingQty ?? null) : ing.qty,
+        unit: hasAmountOverride ? (ing.shoppingUnit ?? null) : ing.unit,
+    };
+};
+
+/**
  * Pass 2 (shopping conversion) response shape: given the ingredient list extracted by
  * pass 1, decide the buy-form fields for each one. Indexed rather than name-matched so
  * the merge is unambiguous even if two ingredients share a name.
