@@ -1,6 +1,6 @@
 import { LLMModalProvider } from "@/llm/shared";
 import { IonIcon, IonLabel, IonRouterOutlet, IonTabBar, IonTabButton, IonTabs } from "@ionic/react";
-import { useEffect, useRef } from "react";
+import { Suspense, useEffect, useRef } from "react";
 import { Route } from "react-router-dom";
 import { useAuth } from "../auth/useAuth";
 import { usePreloadCoreData } from "../db/hooks";
@@ -13,6 +13,7 @@ import ShoppingList from "../pages/ShoppingList";
 import { AppHeaderProvider } from "./layout/AppHeaderProvider";
 import { AppMenu } from "./layout/AppMenu";
 import ShieldProvider from "./shield/ShieldProvider";
+import TabPageGuard from "./TabPageGuard";
 
 /**
  * Main app component with authenticated routes and tabs
@@ -60,7 +61,13 @@ const Main: React.FC = () => {
             <ShieldProvider>
                 <LLMModalProvider>
                     <AppHeaderProvider>
-                        <AppMenu />
+                        {/* Own boundary: the menu's modals read preferences and API keys, and a
+                            suspension escaping from here would hide and re-show the tab pages,
+                            which scrambles Ionic's record of them (utils/tabPageVisibility.ts). */}
+                        <Suspense fallback={null}>
+                            <AppMenu />
+                        </Suspense>
+                        <TabPageGuard />
                         <IonTabs>
                             <IonRouterOutlet id="main-content" animated={false}>
                                 {/* REMEMBER: Most specific routes first */}

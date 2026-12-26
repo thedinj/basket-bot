@@ -1,4 +1,4 @@
-import React, { useState, type PropsWithChildren } from "react";
+import React, { Suspense, useState, type PropsWithChildren } from "react";
 import { LLMModal } from "./LLMModal";
 import { LLMModalContext, type LLMModalContextValue } from "./LLMModalContextDef";
 import type { LLMModalConfig, LLMResponse } from "./types";
@@ -36,7 +36,11 @@ export const LLMModalProvider: React.FC<PropsWithChildren> = ({ children }) => {
     return (
         <LLMModalContext.Provider value={value}>
             {children}
-            <LLMModal />
+            {/* Own boundary: the modal reads the LLM config, and must not suspend the tab shell
+                rendered as `children` (see utils/tabPageVisibility.ts). */}
+            <Suspense fallback={null}>
+                <LLMModal />
+            </Suspense>
         </LLMModalContext.Provider>
     );
 };

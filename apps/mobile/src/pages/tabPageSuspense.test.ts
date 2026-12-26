@@ -118,6 +118,12 @@ describe("tab pages render IonPage before suspending", () => {
 
     const tabPages = collectTabPages();
 
+    it.each(tabPages)("%s names its route on its IonPage", (path, file) => {
+        // TabPageGuard matches pages to the URL by this attribute; without it a page that Ionic
+        // loses track of can't be hidden and stays on top of the other tabs.
+        expect(readFileSync(file, "utf8")).toContain(`<IonPage data-tab-page="${path}">`);
+    });
+
     it.each(tabPages)("%s renders IonPage above every suspending hook", (_path, file) => {
         const source = readFileSync(file, "utf8");
 

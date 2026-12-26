@@ -387,7 +387,7 @@ const ShoppingListContent: React.FC = () => {
 
 const ShoppingList: React.FC = () => {
     return (
-        <IonPage>
+        <IonPage data-tab-page="/shoppinglist">
             <Suspense fallback={<LoadingFallback />}>
                 <ShoppingListProvider>
                     <Suspense fallback={<LoadingFallback />}>

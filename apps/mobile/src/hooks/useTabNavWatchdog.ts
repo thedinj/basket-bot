@@ -1,5 +1,11 @@
 import { useEffect } from "react";
 import { clientErrorLog } from "../lib/clientErrorLog";
+import {
+    describeTabPages,
+    getTabPageElements,
+    planTabPageFixes,
+    readTabPage,
+} from "../utils/tabPageVisibility";
 import { APP_TABS } from "./appTabs";
 
 /**
@@ -14,7 +20,11 @@ import { APP_TABS } from "./appTabs";
  *
  * Two failure shapes are caught:
  *  - the URL never became the tapped tab's href, or
- *  - the URL changed but the outlet has no visible page (every `.ion-page` hidden).
+ *  - the URL changed but the outlet is not showing exactly that tab's page (`TabPageGuard`
+ *    should have repaired this by now, so an entry means the repair failed too).
+ *
+ * Only the latest tap is judged: tapping a second tab within the settle time legitimately moves
+ * the URL off the first one, and used to be misreported as `route-unchanged`.
  *
  * Deliberately always on, not dev-only — the whole point is catching it in the field. The
  * cost is one capture-phase click listener plus a timer per tab tap.
@@ -38,26 +48,18 @@ const safe = (fn: () => string): string => {
 
 /** Which pages the tab outlet is holding, and which of them is actually showing. */
 const describePages = (): string =>
-    safe(() => {
-        const pages = [...document.querySelectorAll("#main-content > .ion-page")];
-        if (pages.length === 0) return "none";
-        return pages
-            .map((p) => {
-                const title = p.querySelector("ion-title")?.textContent?.trim() || "?";
-                const hidden = p.classList.contains("ion-page-hidden");
-                const invisible = p.classList.contains("ion-page-invisible");
-                return `${title}${hidden ? "[hidden]" : "[VISIBLE]"}${invisible ? "[invisible]" : ""}`;
-            })
-            .join(" ");
-    });
+    safe(() => describeTabPages(getTabPageElements().map(readTabPage)));
 
-const countVisiblePages = (): number => {
+/** Whether the outlet is showing anything other than exactly the page for `pathname`. */
+const isWrongPageShowing = (pathname: string): boolean => {
     try {
-        return [...document.querySelectorAll("#main-content > .ion-page")].filter(
-            (p) => !p.classList.contains("ion-page-hidden")
-        ).length;
+        const pages = getTabPageElements().map(readTabPage);
+        return (
+            !pages.some((page) => page.href === pathname) ||
+            planTabPageFixes(pages, pathname).some((fix) => fix !== null)
+        );
     } catch {
-        return -1;
+        return false;
     }
 };
 
@@ -131,6 +133,7 @@ const describeSelectedTab = (): string =>
 export const useTabNavWatchdog = (): void => {
     useEffect(() => {
         const lastRecorded = new Map<string, number>();
+        let pendingCheck: number | undefined;
 
         const handleClick = (event: MouseEvent) => {
             try {
@@ -147,15 +150,16 @@ export const useTabNavWatchdog = (): void => {
                 const from = window.location.pathname;
                 // Tapping the tab you are already on is a legitimate no-op, not a failure.
                 if (from === href) return;
+                window.clearTimeout(pendingCheck);
 
-                window.setTimeout(() => {
+                pendingCheck = window.setTimeout(() => {
                     try {
                         const to = window.location.pathname;
                         const routeStuck = to !== href;
-                        const noVisiblePage = countVisiblePages() === 0;
-                        if (!routeStuck && !noVisiblePage) return;
+                        const wrongPage = isWrongPageShowing(to);
+                        if (!routeStuck && !wrongPage) return;
 
-                        const reason = routeStuck ? "route-unchanged" : "no-visible-page";
+                        const reason = routeStuck ? "route-unchanged" : "wrong-page";
                         const hitTest = describeHitTest(button);
                         const blockers = describeBlockers();
                         const overlays = describeOverlays();
@@ -191,6 +195,9 @@ export const useTabNavWatchdog = (): void => {
         };
 
         document.addEventListener("click", handleClick, true);
-        return () => document.removeEventListener("click", handleClick, true);
+        return () => {
+            window.clearTimeout(pendingCheck);
+            document.removeEventListener("click", handleClick, true);
+        };
     }, []);
 };

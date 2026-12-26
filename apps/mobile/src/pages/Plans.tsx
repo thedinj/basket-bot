@@ -169,7 +169,7 @@ const Plans: React.FC = () => {
                 queryKeys.recipes.byHousehold(activeHouseholdId),
             ]}
         >
-            <IonPage>
+            <IonPage data-tab-page="/plans">
                 <AppHeader title="Meal Plans">
                     <HouseholdSelect />
                 </AppHeader>

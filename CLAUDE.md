@@ -134,7 +134,12 @@ in the content component (see `ShoppingList.tsx` / `Recipes.tsx`). Enforced by
 [`apps/mobile/src/pages/tabPageSuspense.test.ts`](apps/mobile/src/pages/tabPageSuspense.test.ts),
 which derives the set of suspending hooks from the hook sources so new ones are covered
 automatically. The same reasoning applies to a suspending child rendered bare inside
-`IonContent` — give it its own boundary rather than letting it reach the app-level one.
+`IonContent` — give it its own boundary rather than letting it reach the app-level one — and to
+anything mounted beside the tabs in `Main` (the app menu's modals, `LLMModal`): a suspension there
+re-registers every tab page against the current route. `TabPageGuard` repairs the visible page when
+Ionic still loses track (it also drops quick A→B→A taps), matching pages to the URL by the
+`data-tab-page` attribute every tab's `IonPage` must carry; repairs are logged as
+`tab-nav-repaired`.
 
 **Query keys — always use the `queryKeys` factory:** every cache key is declared once in
 [`apps/mobile/src/db/queryKeys.ts`](apps/mobile/src/db/queryKeys.ts) and **must** be built

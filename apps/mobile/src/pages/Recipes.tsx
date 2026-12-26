@@ -307,7 +307,7 @@ const RecipesPageContent: React.FC = () => {
  * `ShoppingList` and `Plans` follow the same shape; `tabPageSuspense.test.ts` enforces it.
  */
 const Recipes: React.FC = () => (
-    <IonPage>
+    <IonPage data-tab-page="/recipes">
         <Suspense fallback={<LoadingFallback />}>
             <RecipesPageContent />
         </Suspense>
