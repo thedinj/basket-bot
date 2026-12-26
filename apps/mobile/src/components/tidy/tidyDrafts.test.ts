@@ -1,6 +1,6 @@
 import type { TidySuggestion } from "@basket-bot/core";
 import { describe, expect, it } from "vitest";
-import { buildTidyFix, initialDraft, suggestionItemIds } from "./tidyDrafts";
+import { buildTidyFix, combineSuggestions, initialDraft, suggestionItemIds } from "./tidyDrafts";
 
 const merge: TidySuggestion = {
     type: "merge",
@@ -104,5 +104,40 @@ describe("suggestionItemIds", () => {
     it("names every item a suggestion touches", () => {
         expect(suggestionItemIds(merge)).toEqual(["a", "b", "c"]);
         expect(suggestionItemIds(shopping)).toEqual([]);
+    });
+});
+
+describe("combineSuggestions", () => {
+    const aiShopping: TidySuggestion = {
+        ...shopping,
+        key: "shop:i1:yellow onion",
+        source: "ai",
+        suggestedShoppingName: "Yellow onion",
+    };
+    const report = { suggestions: [rename, shopping], dismissedKeys: [] };
+
+    it("is just the rules before a scan", () => {
+        expect(combineSuggestions(report, null)).toEqual([rename, shopping]);
+    });
+
+    it("replaces the rules' guess with the AI's for a line it judged", () => {
+        expect(
+            combineSuggestions(report, { suggestions: [aiShopping], reviewedIngredientIds: ["i1"] })
+        ).toEqual([rename, aiShopping]);
+    });
+
+    it("drops the rules' guess when the AI said to leave the line alone", () => {
+        expect(
+            combineSuggestions(report, { suggestions: [], reviewedIngredientIds: ["i1"] })
+        ).toEqual([rename]);
+    });
+
+    it("keeps dismissed AI suggestions away", () => {
+        expect(
+            combineSuggestions(
+                { ...report, dismissedKeys: [aiShopping.key] },
+                { suggestions: [aiShopping], reviewedIngredientIds: ["i1"] }
+            )
+        ).toEqual([rename]);
     });
 });

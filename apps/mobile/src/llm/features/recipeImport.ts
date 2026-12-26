@@ -2,7 +2,9 @@
  * Recipe import types and schema for LLM-based recipe extraction
  */
 
+import { normalizeItemName } from "@basket-bot/core";
 import { z } from "zod";
+import type { ShoppingNameFix, ShoppingNameInput } from "./shoppingNames";
 
 export const parsedRecipeIngredientSchema = z.object({
     name: z.string().min(1),
@@ -104,6 +106,37 @@ export function applyShoppingMap(recipe: ParsedRecipe, map: ShoppingMapResponse)
                 shoppingUnit: entry.shoppingUnit ?? undefined,
                 excluded: entry.excluded ?? false,
             };
+        }),
+    };
+}
+
+/** The imported lines that will be bought, for the shopping name check. Ids are positions. */
+export const importedShoppingInputs = (recipe: ParsedRecipe): ShoppingNameInput[] =>
+    recipe.ingredients.flatMap((ingredient, index) =>
+        ingredient.excluded
+            ? []
+            : [
+                  {
+                      id: String(index),
+                      name: ingredient.name,
+                      shoppingName: ingredient.shoppingName || null,
+                  },
+              ]
+    );
+
+/** Applies the shopping name check's fixes to the lines `importedShoppingInputs` described. */
+export function applyShoppingNameFixes(
+    recipe: ParsedRecipe,
+    fixes: readonly ShoppingNameFix[]
+): ParsedRecipe {
+    const byId = new Map(fixes.map((fix) => [fix.ingredientId, fix.shoppingName]));
+    return {
+        ...recipe,
+        ingredients: recipe.ingredients.map((ingredient, index) => {
+            const shoppingName = byId.get(String(index));
+            if (shoppingName === undefined) return ingredient;
+            const isSame = normalizeItemName(shoppingName) === normalizeItemName(ingredient.name);
+            return { ...ingredient, shoppingName: isSame ? undefined : shoppingName };
         }),
     };
 }

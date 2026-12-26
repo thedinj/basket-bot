@@ -3,8 +3,10 @@ import {
     normalizeItemName,
     type ApplyTidyFixRequest,
     type TidyReason,
+    type TidyReport,
     type TidySuggestion,
 } from "@basket-bot/core";
+import type { TidyAiScanState } from "../../db/tidyHooks";
 
 /**
  * What the user has made of a suggestion before accepting it. Every suggestion is only a
@@ -115,3 +117,20 @@ export const suggestionItemIds = (suggestion: TidySuggestion): string[] =>
         : suggestion.type === "rename"
           ? [suggestion.item.id, ...(suggestion.mergesInto ? [suggestion.mergesInto.id] : [])]
           : [];
+
+/**
+ * The rule report and the last AI scan as one list. For a recipe line the AI has judged, its
+ * verdict replaces the rules' suggestion, including when that verdict was "leave it alone".
+ */
+export function combineSuggestions(
+    report: Pick<TidyReport, "suggestions" | "dismissedKeys">,
+    scan: Pick<TidyAiScanState, "suggestions" | "reviewedIngredientIds"> | null
+): TidySuggestion[] {
+    if (!scan) return report.suggestions;
+    const reviewed = new Set(scan.reviewedIngredientIds);
+    const rules = report.suggestions.filter(
+        (s) => s.type !== "shoppingName" || !reviewed.has(s.ingredientId)
+    );
+    const taken = new Set([...report.dismissedKeys, ...rules.map((s) => s.key)]);
+    return [...rules, ...scan.suggestions.filter((s) => !taken.has(s.key))];
+}

@@ -5,17 +5,23 @@ import { itemVocabularyQueryOptions } from "../../db/tidyHooks";
 import { useLLMConfig } from "../../llm/config/useLLMConfig";
 import {
     applyShoppingMap,
+    applyShoppingNameFixes,
+    importedShoppingInputs,
     recipeImportResponseSchema,
     shoppingMapResponseSchema,
     type RecipeImportResponse,
 } from "../../llm/features/recipeImport";
 import { RECIPE_IMPORT_PROMPT } from "../../llm/features/recipeImportPrompt";
 import { RECIPE_SHOPPING_MAP_PROMPT } from "../../llm/features/recipeShoppingMapPrompt";
+import { useShoppingNameCheck } from "../../llm/features/useShoppingNameCheck";
 import { runLLM } from "../../llm/shared/runLLM";
 import { useLLMModal } from "../../llm/shared/useLLMModal";
 import { matchUnitId } from "../../utils/stringUtils";
 import type { RecipeInitialData } from "./RecipeEditorModal";
 import RecipeImportPreview from "./RecipeImportPreview";
+
+/** Names offered to the conversion prompt; the check after it searches the whole vocabulary. */
+const MAP_KNOWN_ITEMS_LIMIT = 400;
 
 interface ImportInteractionState {
     excludedIds: Set<number>;
@@ -33,6 +39,7 @@ export function useRecipeImportModal(onAccepted: (data: RecipeInitialData) => vo
     // overrode, so its model fields can be blank.
     const { effectiveConfig: llmConfig, apiKey } = useLLMConfig();
     const queryClient = useQueryClient();
+    const checkShoppingNames = useShoppingNameCheck();
 
     const openRecipeImport = useCallback(() => {
         openModal<RecipeImportResponse, ImportInteractionState>({
@@ -63,15 +70,17 @@ export function useRecipeImportModal(onAccepted: (data: RecipeInitialData) => vo
                     userText: JSON.stringify({
                         recipeName: response.data.recipe.name,
                         ingredients,
-                        knownItems,
+                        knownItems: knownItems.slice(0, MAP_KNOWN_ITEMS_LIMIT),
                     }),
                     config: llmConfig,
                     apiKey,
                 });
+                // The conversion juggles pantry, quantities and names at once, and misses some.
+                // Only the lines it left unsettled are asked about again.
+                const mapped = applyShoppingMap(response.data.recipe, mapResponse.data);
+                const fixes = await checkShoppingNames(mapped.name, importedShoppingInputs(mapped));
                 return {
-                    data: {
-                        recipe: applyShoppingMap(response.data.recipe, mapResponse.data),
-                    },
+                    data: { recipe: applyShoppingNameFixes(mapped, fixes) },
                     raw: response.raw,
                 };
             },
@@ -140,7 +149,7 @@ export function useRecipeImportModal(onAccepted: (data: RecipeInitialData) => vo
                 onAccepted(initialData);
             },
         });
-    }, [openModal, units, onAccepted, llmConfig, apiKey, queryClient]);
+    }, [openModal, units, onAccepted, llmConfig, apiKey, queryClient, checkShoppingNames]);
 
     return { openRecipeImport };
 }

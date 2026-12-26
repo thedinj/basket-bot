@@ -8,6 +8,8 @@
 import { describe, expect, it } from "vitest";
 import {
     applyShoppingMap,
+    applyShoppingNameFixes,
+    importedShoppingInputs,
     importedShoppingForm,
     type ParsedRecipe,
     type ShoppingMapResponse,
@@ -116,5 +118,31 @@ describe("importedShoppingForm", () => {
             qty: 0.25,
             unit: "cup",
         });
+    });
+});
+
+describe("shopping name check on import", () => {
+    it("describes only the lines that will be bought, by position", () => {
+        const recipe = baseRecipe();
+        recipe.ingredients[0].excluded = true;
+        recipe.ingredients[1].shoppingName = "Lemon";
+        expect(importedShoppingInputs(recipe)).toEqual([
+            { id: "1", name: "Lemon juice", shoppingName: "Lemon" },
+            { id: "2", name: "Salt", shoppingName: null },
+        ]);
+    });
+
+    it("applies fixes by position and drops one equal to the cooking name", () => {
+        const recipe = baseRecipe();
+        recipe.ingredients[1].shoppingName = "Juice";
+        const fixed = applyShoppingNameFixes(recipe, [
+            { ingredientId: "0", shoppingName: "Lemon", reasoning: "" },
+            { ingredientId: "1", shoppingName: "Lemon juice", reasoning: "" },
+        ]);
+        expect(fixed.ingredients.map((i) => i.shoppingName)).toEqual([
+            "Lemon",
+            undefined,
+            undefined,
+        ]);
     });
 });

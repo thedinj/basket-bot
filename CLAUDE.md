@@ -291,6 +291,12 @@ proposed by one call and confirmed by a second before it is shown. Keep new pass
 don't fold them back into one big prompt. Recipe fixes only ever
 set an ingredient's `shoppingName`; the cooking name is never rewritten.
 
+**Recipe shopping names have one implementation**, `llm/features/shoppingNames.ts`, used by the
+scan, by recipe import and by the recipe editor's Save (`useShoppingNameCheck`, best effort: it
+never blocks a save). A line that already lands on a well-spelled existing item is settled
+locally and costs no call. In Diagnostics the AI's verdict on a line, "keep" included, replaces
+the rules' suggestion for it (`combineSuggestions`).
+
 ### Data Hierarchy
 
 ```

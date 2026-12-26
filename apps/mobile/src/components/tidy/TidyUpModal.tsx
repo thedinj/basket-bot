@@ -26,7 +26,13 @@ import { RowRemoveButton } from "../shared/RowRemoveButton";
 import TabEmptyState from "../shared/TabEmptyState";
 import { TidyConventions } from "./TidyConventions";
 import { TidySuggestionCard } from "./TidySuggestionCard";
-import { buildTidyFix, initialDraft, suggestionItemIds, type TidyDraft } from "./tidyDrafts";
+import {
+    combineSuggestions,
+    buildTidyFix,
+    initialDraft,
+    suggestionItemIds,
+    type TidyDraft,
+} from "./tidyDrafts";
 import { useTidyAiScan } from "./useTidyAiScan";
 import "./TidyUpModal.scss";
 
@@ -107,14 +113,10 @@ const TidyUpContent: React.FC<{ onClose: () => void; storeId: string | null }> =
 
     const scopeStore = report.stores.find((store) => store.id === scopeStoreId) ?? null;
 
-    const suggestions = useMemo(() => {
-        const dismissed = new Set(report.dismissedKeys);
-        const ruleKeys = new Set(report.suggestions.map((s) => s.key));
-        const ai = (scan.results?.suggestions ?? []).filter(
-            (s) => !dismissed.has(s.key) && !ruleKeys.has(s.key)
-        );
-        return [...report.suggestions, ...ai].filter((s) => !resolvedKeys.has(s.key));
-    }, [report, scan.results, resolvedKeys]);
+    const suggestions = useMemo(
+        () => combineSuggestions(report, scan.results).filter((s) => !resolvedKeys.has(s.key)),
+        [report, scan.results, resolvedKeys]
+    );
 
     const itemGroups = useMemo<Group[]>(
         () =>

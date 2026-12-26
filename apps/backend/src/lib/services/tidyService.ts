@@ -33,7 +33,11 @@ import * as storeEntityService from "./storeEntityService";
  * other edit.
  */
 
-const VOCABULARY_LIMIT = 400;
+/**
+ * A runaway guard, not a page size: a name past it is invisible to every client-side match, so
+ * its product gets a near-duplicate. Production had 631 names in Dec 2026, when this was 400.
+ */
+const VOCABULARY_LIMIT = 5000;
 
 function gatherStores(userId: string): { stores: Store[]; input: TidyInput["stores"] } {
     const stores = storeRepo.getStoresByUser(userId);

@@ -35,9 +35,17 @@ import {
 } from "../../db/mealsHooks";
 import { useItemVocabulary } from "../../db/tidyHooks";
 import { useToast } from "../../hooks/useToast";
+import { useShoppingNameCheck } from "../../llm/features/useShoppingNameCheck";
+import { useShield } from "../shield/useShield";
 import TagChip from "./TagChip";
 import TagManagerModal from "./TagManagerModal";
 import { rankShoppingNameMatches } from "./shoppingNameMatches";
+import {
+    applyRowShoppingNames,
+    rowsToCheck,
+    shoppingNameCheckKey,
+    toShoppingNameInput,
+} from "./shoppingNameRows";
 
 import "./RecipeEditorModal.scss";
 
@@ -178,7 +186,9 @@ const RecipeEditorModal: React.FC<RecipeEditorModalProps> = ({
     initialData,
 }) => {
     const isNew = !recipeId;
-    const { showError } = useToast();
+    const { showError, showInfo } = useToast();
+    const { raiseShield, lowerShield } = useShield();
+    const checkShoppingNames = useShoppingNameCheck();
 
     const { data: recipe, isLoading: recipeLoading } = useRecipe(
         isNew ? null : householdId,
@@ -209,6 +219,9 @@ const RecipeEditorModal: React.FC<RecipeEditorModalProps> = ({
     const originalTagIds = useRef<Set<string>>(new Set());
     const originalIngredients = useRef<IngredientRow[]>([]);
     const initialized = useRef(false);
+    // Lines already checked this session, as they read then. A line is asked about once, so
+    // undoing a proposed name and saving again keeps the user's wording.
+    const checkedNames = useRef<Set<string>>(new Set());
     const nameInputRef = useRef<HTMLIonInputElement>(null);
 
     const createRecipe = useCreateRecipe(householdId);
@@ -232,6 +245,7 @@ const RecipeEditorModal: React.FC<RecipeEditorModalProps> = ({
             setIngredients([emptyRow()]);
             originalTagIds.current = new Set();
             originalIngredients.current = [];
+            checkedNames.current = new Set();
             setSaving(false);
             return;
         }
@@ -373,12 +387,44 @@ const RecipeEditorModal: React.FC<RecipeEditorModalProps> = ({
         });
     };
 
+    /**
+     * Checks new and edited lines before they are saved. Returns true when it filled in names
+     * for the user to look over, in which case this tap of Save stops there.
+     */
+    const proposeShoppingNames = async (recipeName: string): Promise<boolean> => {
+        const rows = rowsToCheck(ingredients, originalIngredients.current, checkedNames.current);
+        if (rows.length === 0) return false;
+
+        // The shield also keeps the form still, so nothing typed meanwhile can be lost.
+        const shieldId = "recipe-shopping-names";
+        raiseShield(shieldId, "Checking shopping names...");
+        try {
+            const fixes = await checkShoppingNames(recipeName, rows.map(toShoppingNameInput));
+            const next = applyRowShoppingNames(ingredients, fixes);
+            for (const row of [...rows, ...next]) {
+                checkedNames.current.add(shoppingNameCheckKey(row));
+            }
+            if (fixes.length === 0) return false;
+            setIngredients(next);
+            showInfo(
+                fixes.length === 1
+                    ? "1 shopping name adjusted. Review, then save."
+                    : `${fixes.length} shopping names adjusted. Review, then save.`
+            );
+            return true;
+        } finally {
+            lowerShield(shieldId);
+        }
+    };
+
     const handleSave = async () => {
         const trimmedName = name.trim();
         if (!trimmedName || !householdId) return;
 
         setSaving(true);
         try {
+            if (await proposeShoppingNames(trimmedName)) return;
+
             const cookingTime = cookingTimeMinutes.trim()
                 ? parseInt(cookingTimeMinutes.trim(), 10)
                 : null;

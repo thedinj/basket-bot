@@ -56,6 +56,8 @@ export type TidyAiScanState = {
     calls: number;
     /** The user stopped it part-way; the suggestions cover what finished. */
     stopped: boolean;
+    /** Recipe lines the AI judged; its verdict replaces the rules' suggestion for them. */
+    reviewedIngredientIds: string[];
     finishedAt: string;
 };
 

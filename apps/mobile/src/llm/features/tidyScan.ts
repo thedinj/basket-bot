@@ -13,10 +13,10 @@
  *     nothing reaches the screen on a single opinion.
  *  3. Style: names with a capital after the first word (rules leave Title Case alone because it
  *     is usually a brand), in small batches.
- *  4. Recipe shopping names, one recipe per call. Lines that already land on an existing item
- *     are settled locally and never sent; each remaining line carries its own short list of
- *     existing items that might be the same product, and the reply must say which choice it
- *     made ("keep" / "known" / "clean"), so a "known" pick can be checked against that list.
+ *  4. Recipe shopping names, one recipe per call (`shoppingNames.ts`, shared with recipe import
+ *     and the recipe editor). Lines the rules flagged are asked about too: the rules can say a
+ *     name is wrong but only guess at the right one ("Minced beef" → "Beef"), so an answer here
+ *     replaces theirs (`reviewedIngredientIds`).
  *
  * Every reply is mapped back onto real rows and anything invented is dropped.
  */
@@ -38,9 +38,16 @@ import type { LLMConfig } from "../config/llmConfig";
 import { runLLM } from "../shared/runLLM";
 import { contentTokens, duplicateClusterSchema, SUGGEST_MERGE_CONFIDENCE } from "./itemDedupe";
 import {
+    askShoppingNames,
+    createItemMatcher,
+    shoppingLinesToAsk,
+    shoppingNameResultSchema,
+    type ShoppingNameFix,
+    type ShoppingNameReview,
+} from "./shoppingNames";
+import {
     TIDY_DUPLICATE_SCAN_PROMPT,
     TIDY_DUPLICATE_VERIFY_PROMPT,
-    TIDY_SHOPPING_NAME_PROMPT,
     TIDY_STYLE_PROMPT,
 } from "./tidyScanPrompts";
 
@@ -65,22 +72,9 @@ export const tidyStyleResultSchema = z.object({
     ),
 });
 
-export const tidyShoppingNameResultSchema = z.object({
-    lines: z.array(
-        z.object({
-            id: z.string(),
-            choice: z.enum(["keep", "known", "clean"]),
-            shoppingName: z.string(),
-            reasoning: z.string(),
-        })
-    ),
-});
-
 /** Items per duplicate call: few enough to compare every pair. */
 export const NEIGHBOURHOOD_LIMIT = 12;
 const STYLE_BATCH_SIZE = 20;
-/** Existing items offered per recipe line. */
-export const KNOWN_ITEMS_PER_LINE = 6;
 /** A merge needs the verifier this sure, not just the proposer. */
 export const VERIFIED_MERGE_CONFIDENCE = 0.8;
 const CONCURRENCY = 4;
@@ -103,7 +97,6 @@ export type TidyScanProgress = {
 
 type ScanItem = TidyItemRef & { storeId: string };
 type RecipeInput = TidyScanInput["recipes"][number];
-type IngredientInput = RecipeInput["ingredients"][number];
 type Job<T> = () => Promise<T>;
 
 const toRef = ({ id, name, usageCount }: TidyItemRef): TidyItemRef => ({ id, name, usageCount });
@@ -308,111 +301,30 @@ export function resolveStyleRenames(
     return suggestions;
 }
 
-/**
- * Existing items that might be the same product as a recipe line: those sharing a content word
- * with it, most words in common first, then most used. A short list per line keeps the model
- * choosing among real candidates instead of scanning hundreds of names.
- */
-export function knownItemsForLine(
-    text: string,
-    vocabulary: readonly string[],
-    limit = KNOWN_ITEMS_PER_LINE
-): string[] {
-    const tokens = contentTokens(text);
-    if (tokens.size === 0) return [];
-    return vocabulary
-        .map((name, order) => ({
-            name,
-            order,
-            shared: [...contentTokens(name)].filter((token) => tokens.has(token)).length,
-        }))
-        .filter((entry) => entry.shared > 0)
-        .sort((a, b) => b.shared - a.shared || a.order - b.order)
-        .slice(0, limit)
-        .map((entry) => entry.name);
-}
-
-export type ShoppingLine = {
-    ingredient: IngredientInput;
-    knownItems: string[];
-};
-
-/**
- * The lines of a recipe worth asking about. A line whose shopping form already resolves to an
- * existing item (same match key) is settled — the resolver will land it there — and costs no call.
- */
-export function shoppingLinesToAsk(
+/** A checked line as a suggestion card, keyed so a dismissal outlives the scan. */
+const toShoppingNameSuggestion = (
     recipe: RecipeInput,
-    vocabulary: readonly string[],
-    skipIngredientIds: ReadonlySet<string>
-): ShoppingLine[] {
-    const knownKeys = new Set(vocabulary.map(itemMatchKey));
-    return recipe.ingredients
-        .filter((ingredient) => !skipIngredientIds.has(ingredient.id))
-        .filter(
-            (ingredient) => !knownKeys.has(itemMatchKey(ingredient.shoppingName ?? ingredient.name))
-        )
-        .map((ingredient) => ({
-            ingredient,
-            knownItems: knownItemsForLine(ingredient.shoppingName ?? ingredient.name, vocabulary),
-        }));
-}
-
-/**
- * Checks each line's answer against what it was offered: "keep" is no change, "known" must be
- * one of that line's own known items, "clean" is taken (snapped to an existing spelling if it
- * happens to match one) unless it changes nothing the resolver wouldn't already do.
- */
-export function resolveShoppingNames(
-    result: z.infer<typeof tidyShoppingNameResultSchema>,
-    recipe: RecipeInput,
-    lines: ShoppingLine[],
-    vocabulary: readonly string[]
-): TidySuggestion[] {
-    const byId = new Map(lines.map((line) => [line.ingredient.id, line]));
-    const known = new Map(vocabulary.map((name) => [itemMatchKey(name), name]));
-    const suggestions: TidySuggestion[] = [];
-
-    for (const entry of result.lines) {
-        const line = byId.get(entry.id);
-        const proposed = entry.shoppingName.trim();
-        if (!line || entry.choice === "keep" || !proposed || proposed.length > 255) continue;
-
-        let suggested: string;
-        if (entry.choice === "known") {
-            const offered = line.knownItems.find(
-                (name) => normalizeItemName(name) === normalizeItemName(proposed)
-            );
-            if (!offered) continue; // Not from this line's list: the model wandered.
-            suggested = offered;
-        } else {
-            suggested = known.get(itemMatchKey(proposed)) ?? proposed;
-        }
-
-        const { ingredient } = line;
-        const currentForm = ingredient.shoppingName ?? ingredient.name;
-        if (normalizeItemName(suggested) === normalizeItemName(currentForm)) continue;
-        // "Egg" → "Eggs" changes nothing: the resolver lands both on the same item.
-        if (itemMatchKey(suggested) === itemMatchKey(currentForm)) continue;
-        if (normalizeItemName(suggested) === normalizeItemName(ingredient.name)) continue;
-
-        suggestions.push({
+    { ingredientId, shoppingName, reasoning }: ShoppingNameFix
+): TidySuggestion[] => {
+    const ingredient = recipe.ingredients.find(({ id }) => id === ingredientId);
+    if (!ingredient) return [];
+    return [
+        {
             type: "shoppingName",
-            key: tidyKeys.shoppingName(ingredient.id, suggested),
+            key: tidyKeys.shoppingName(ingredientId, shoppingName),
             source: "ai",
             reasons: ["ai-shopping-name"],
-            reasoning: entry.reasoning,
+            reasoning,
             householdId: recipe.householdId,
             recipeId: recipe.recipeId,
             recipeName: recipe.recipeName,
-            ingredientId: ingredient.id,
+            ingredientId,
             ingredientName: ingredient.name,
             currentShoppingName: ingredient.shoppingName,
-            suggestedShoppingName: suggested,
-        });
-    }
-    return suggestions;
-}
+            suggestedShoppingName: shoppingName,
+        },
+    ];
+};
 
 const itemIdsOf = (suggestion: TidySuggestion): string[] =>
     suggestion.type === "merge"
@@ -461,6 +373,8 @@ export type TidyScanResult = {
     calls: number;
     /** True when the user stopped the scan; the results cover what finished. */
     stopped: boolean;
+    /** Recipe lines the AI judged. Its verdict, "keep" included, replaces the rules' guess. */
+    reviewedIngredientIds: string[];
 };
 
 export async function runTidyScan(params: {
@@ -554,36 +468,36 @@ export async function runTidyScan(params: {
     tally(styled);
 
     // 4. Recipe shopping names, one recipe per call, only the unsettled lines.
-    const ruleIngredients = new Set(
-        report.suggestions.flatMap((s) => (s.type === "shoppingName" ? [s.ingredientId] : []))
-    );
-    const shoppingJobs: Job<TidySuggestion[]>[] = shouldStop()
+    const matcher = createItemMatcher(vocabulary);
+    const shoppingJobs: Job<{ recipe: RecipeInput; review: ShoppingNameReview }>[] = shouldStop()
         ? []
         : input.recipes.flatMap((recipe) => {
-              const lines = shoppingLinesToAsk(recipe, vocabulary, ruleIngredients);
+              const lines = shoppingLinesToAsk(recipe.ingredients, matcher);
               if (lines.length === 0) return [];
               return [
-                  async () =>
-                      resolveShoppingNames(
-                          await ask(tidyShoppingNameResultSchema, TIDY_SHOPPING_NAME_PROMPT, {
-                              recipeName: recipe.recipeName,
-                              lines: lines.map(({ ingredient, knownItems }) => ({
-                                  id: ingredient.id,
-                                  text: ingredient.shoppingName ?? ingredient.name,
-                                  knownItems,
-                              })),
-                          }),
-                          recipe,
+                  async () => ({
+                      recipe,
+                      review: await askShoppingNames(
+                          recipe.recipeName,
                           lines,
-                          vocabulary
+                          matcher,
+                          (prompt, payload) => ask(shoppingNameResultSchema, prompt, payload)
                       ),
+                  }),
               ];
           });
     const shopping = await runPhase("shopping", shoppingJobs, onProgress, shouldStop);
     tally(shopping);
+    const shoppingNames = shopping.results.flatMap(({ recipe, review }) =>
+        review.fixes.flatMap((fix) => toShoppingNameSuggestion(recipe, fix))
+    );
 
-    const suggestions = [...merges, ...styled.results.flat(), ...shopping.results.flat()];
-    const skip = new Set([...report.dismissedKeys, ...report.suggestions.map((s) => s.key)]);
+    const suggestions = [...merges, ...styled.results.flat(), ...shoppingNames];
+    const skip = new Set([
+        ...report.dismissedKeys,
+        // Not shopping names: there the AI's verdict stands in for the rule's, even when equal.
+        ...report.suggestions.filter((s) => s.type !== "shoppingName").map((s) => s.key),
+    ]);
     // An AI fix touching an item a rule suggestion is already about would compete with it
     // (two cards merging "Carrots" different ways); the rule one goes first.
     // Likewise an AI style rename of an item an AI merge already names: the merge decides it.
@@ -596,5 +510,11 @@ export async function runTidyScan(params: {
         if (suggestion.type === "rename" && mergedItemIds.has(suggestion.item.id)) continue;
         unique.set(suggestion.key, suggestion);
     }
-    return { suggestions: [...unique.values()], failures, calls, stopped: shouldStop() };
+    return {
+        suggestions: [...unique.values()],
+        failures,
+        calls,
+        stopped: shouldStop(),
+        reviewedIngredientIds: shopping.results.flatMap(({ review }) => review.reviewedIds),
+    };
 }

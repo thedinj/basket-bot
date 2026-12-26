@@ -5,24 +5,21 @@ const runLLM = vi.hoisted(() => vi.fn());
 vi.mock("../shared/runLLM", () => ({ runLLM }));
 
 import type { LLMConfig } from "../config/llmConfig";
+import { SHOPPING_NAME_PROMPT } from "./shoppingNamesPrompt";
 import {
     applyVerification,
     duplicateNeighbourhoods,
     isStyleCandidate,
-    knownItemsForLine,
     plausibleDuplicates,
     resolveDuplicateClusters,
     resolveOverlaps,
-    resolveShoppingNames,
     resolveStyleRenames,
     runTidyScan,
-    shoppingLinesToAsk,
     type TidyScanProgress,
 } from "./tidyScan";
 import {
     TIDY_DUPLICATE_SCAN_PROMPT,
     TIDY_DUPLICATE_VERIFY_PROMPT,
-    TIDY_SHOPPING_NAME_PROMPT,
     TIDY_STYLE_PROMPT,
 } from "./tidyScanPrompts";
 
@@ -222,87 +219,6 @@ describe("resolveStyleRenames", () => {
     });
 });
 
-describe("shopping lines", () => {
-    const vocabulary = ["Lemon", "Onion", "Yellow onion", "Heavy whipping cream", "Butter"];
-    const recipe = {
-        householdId: "h1",
-        recipeId: "r1",
-        recipeName: "Lemon bars",
-        ingredients: [
-            { id: "i1", name: "Juice of 2 lemons", shoppingName: null },
-            { id: "i2", name: "Butter", shoppingName: null },
-            { id: "i3", name: "Finely chopped yellow onion", shoppingName: null },
-            { id: "i4", name: "Egg", shoppingName: null },
-        ],
-    };
-
-    it("offers each line only the existing items it shares a word with", () => {
-        expect(knownItemsForLine("Finely chopped yellow onion", vocabulary)).toEqual([
-            "Yellow onion",
-            "Onion",
-        ]);
-    });
-
-    it("never sends a line that already lands on an existing item", () => {
-        const lines = shoppingLinesToAsk(recipe, vocabulary, new Set(["i4"]));
-        expect(lines.map((line) => line.ingredient.id)).toEqual(["i1", "i3"]);
-    });
-
-    it("accepts a known pick only from that line's own list", () => {
-        const lines = shoppingLinesToAsk(recipe, vocabulary, new Set());
-        const suggestions = resolveShoppingNames(
-            {
-                lines: [
-                    { id: "i1", choice: "known", shoppingName: "Lemon", reasoning: "buy lemons" },
-                    {
-                        id: "i3",
-                        choice: "known",
-                        shoppingName: "Heavy whipping cream",
-                        reasoning: "",
-                    },
-                    { id: "i4", choice: "keep", shoppingName: "", reasoning: "" },
-                ],
-            },
-            recipe,
-            lines,
-            vocabulary
-        );
-        expect(suggestions).toEqual([
-            expect.objectContaining({ ingredientId: "i1", suggestedShoppingName: "Lemon" }),
-        ]);
-    });
-
-    it("takes a cleaned name, snapped to an existing spelling", () => {
-        const lines = shoppingLinesToAsk(recipe, vocabulary, new Set());
-        const suggestions = resolveShoppingNames(
-            {
-                lines: [
-                    { id: "i3", choice: "clean", shoppingName: "Yellow onions", reasoning: "" },
-                ],
-            },
-            recipe,
-            lines,
-            vocabulary
-        );
-        expect(suggestions).toEqual([
-            expect.objectContaining({ ingredientId: "i3", suggestedShoppingName: "Yellow onion" }),
-        ]);
-    });
-
-    it("drops a plural-only change, which the resolver already handles", () => {
-        const eggs = { ...recipe, ingredients: [{ id: "i5", name: "Egg", shoppingName: null }] };
-        const lines = shoppingLinesToAsk(eggs, [], new Set());
-        expect(
-            resolveShoppingNames(
-                { lines: [{ id: "i5", choice: "clean", shoppingName: "Eggs", reasoning: "" }] },
-                eggs,
-                lines,
-                []
-            )
-        ).toEqual([]);
-    });
-});
-
 describe("runTidyScan", () => {
     const config = {} as LLMConfig;
     const report: TidyReport = { stores: [], suggestions: [], aliases: [], dismissedKeys: [] };
@@ -363,7 +279,7 @@ describe("runTidyScan", () => {
                             ],
                         },
                     };
-                case TIDY_SHOPPING_NAME_PROMPT:
+                case SHOPPING_NAME_PROMPT:
                     return {
                         data: {
                             lines: [
@@ -405,6 +321,42 @@ describe("runTidyScan", () => {
         ]);
         expect(runLLM.mock.calls.every(([options]) => options.tier === "smart")).toBe(true);
         expect(result).toMatchObject({ calls: 4, failures: 0, stopped: false });
+    });
+
+    it("asks about lines the rules flagged, and its verdict stands in for theirs", async () => {
+        answerWith(confirmed);
+        const flagged: TidyReport = {
+            ...report,
+            suggestions: [
+                {
+                    type: "shoppingName",
+                    key: "shop:i1:onion",
+                    source: "rules",
+                    reasons: ["kitchen-prep"],
+                    reasoning: null,
+                    householdId: "h1",
+                    recipeId: "r1",
+                    recipeName: "Soup",
+                    ingredientId: "i1",
+                    ingredientName: "Finely chopped onion",
+                    currentShoppingName: null,
+                    suggestedShoppingName: "Onion",
+                },
+            ],
+        };
+        const result = await runTidyScan({
+            input,
+            vocabulary: [],
+            report: flagged,
+            config,
+            apiKey: null,
+            onProgress: () => {},
+        });
+        expect(result.reviewedIngredientIds).toEqual(["i1"]);
+        // Same key as the rule's, and still returned: the rule's copy is the one that goes.
+        expect(result.suggestions).toContainEqual(
+            expect.objectContaining({ key: "shop:i1:onion", source: "ai" })
+        );
     });
 
     it("drops a merge the verifier rejects", async () => {
