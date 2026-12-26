@@ -18,6 +18,8 @@ type TabEmptyStateVariant = "page" | "full" | "inline";
 interface TabEmptyStateProps {
     /** Ionicon shown in the circular badge. Omit for a bare message (e.g. "no search results"). */
     icon?: string;
+    /** Decorative artwork shown in place of the icon badge. */
+    illustration?: React.ReactNode;
     title?: string;
     body: React.ReactNode;
     /** Optional call to action rendered below the copy. */
@@ -27,13 +29,15 @@ interface TabEmptyStateProps {
 
 const TabEmptyState: React.FC<TabEmptyStateProps> = ({
     icon,
+    illustration,
     title,
     body,
     action,
     variant = "page",
 }) => (
     <div className={`tab-empty tab-empty--${variant}`}>
-        {icon && (
+        {illustration}
+        {icon && !illustration && (
             <div className="tab-empty-icon" aria-hidden="true">
                 <IonIcon icon={icon} />
             </div>

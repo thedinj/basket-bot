@@ -240,6 +240,10 @@ column, 12px from its text.
   prompt and a blinking cursor: `<RobotLine>` (`components/shared/RobotLine.tsx`). Pass
   `cursor={false}` for text that updates live (a countdown). Copy is deadpan-robot: dry,
   professional, faintly robotic.
+- Finishing a list: `TripDebrief` (`components/shoppinglist/tripDebrief/`). All of the robot's
+  lines are in `tripRules.ts`. The confetti is the one sanctioned bit of decoration, and the
+  joke depends on the robot never reacting to it. Snoozed leftovers are normal: a count on the
+  receipt, never a remark.
 
 ### Headers and modals
 

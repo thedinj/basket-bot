@@ -1,0 +1,5 @@
+// Lids close downward from the flat top edge of each lens.
+.basket-bot-face__lens {
+    transform-box: fill-box;
+    transform-origin: 50% 0;
+}

@@ -1,0 +1,121 @@
+// The robot's reaction to a finished list. The stage's floor is the terminal line's top edge,
+// which the robot looks out from behind. Confetti geometry lives in confetti.ts.
+.trip-debrief {
+    // The space above the robot is where the confetti arcs before it lands.
+    padding: 56px 16px 24px;
+    overflow: hidden;
+    transition: opacity 0.5s ease-out;
+
+    &--fading {
+        opacity: 0;
+    }
+
+    &__stage {
+        position: relative;
+        height: 84px;
+    }
+
+    &__robot-clip {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+    }
+
+    &__robot {
+        position: absolute;
+        top: 10px;
+        left: calc(50% - 65px);
+        width: 130px;
+        height: 90px;
+        color: var(--ion-color-primary);
+    }
+
+    &__settled {
+        position: absolute;
+        inset: 0;
+
+        span {
+            position: absolute;
+        }
+    }
+
+    &__line {
+        position: relative;
+        display: grid;
+
+        > * {
+            grid-area: 1 / 1;
+        }
+
+        .robot-line {
+            font-size: 0.8125rem;
+            color: var(--ion-text-color);
+        }
+
+        .trip-debrief__line-sizer {
+            visibility: hidden;
+        }
+    }
+
+    &__receipt {
+        margin: 12px 0 0;
+        font-size: 0.875rem;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        text-align: center;
+        color: var(--ion-color-medium);
+    }
+}
+
+.trip-debrief-flying {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    overflow: hidden;
+    pointer-events: none;
+
+    // Unseen except while being thrown.
+    span {
+        position: absolute;
+        opacity: 0;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .trip-debrief--animated {
+        .trip-debrief__robot {
+            animation: trip-debrief-rise 0.55s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+        }
+
+        .basket-bot-face__lens {
+            animation: trip-debrief-blink 0.7s ease-in-out 2.1s backwards;
+        }
+
+        .trip-debrief__receipt {
+            animation: trip-debrief-appear 0.4s ease-out 2.2s backwards;
+        }
+    }
+}
+
+@keyframes trip-debrief-rise {
+    from {
+        transform: translateY(100%);
+    }
+}
+
+@keyframes trip-debrief-blink {
+    0%,
+    100% {
+        transform: scaleY(1);
+    }
+    35%,
+    60% {
+        transform: scaleY(0.08);
+    }
+}
+
+@keyframes trip-debrief-appear {
+    from {
+        opacity: 0;
+    }
+}

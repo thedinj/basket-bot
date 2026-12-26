@@ -1,13 +1,6 @@
 import StoreItemsManagementModal from "@/components/store/StoreItemsManagementModal";
 import { IonContent, IonFab, IonFabButton, IonIcon, IonPage, useIonAlert } from "@ionic/react";
-import {
-    add,
-    checkmarkDoneOutline,
-    helpCircle,
-    helpCircleOutline,
-    listOutline,
-    storefrontOutline,
-} from "ionicons/icons";
+import { add, helpCircle, helpCircleOutline, listOutline, storefrontOutline } from "ionicons/icons";
 import pluralize from "pluralize";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type AnimationEffect, pickStrike } from "../animations/effects";
@@ -17,6 +10,7 @@ import { AppHeader } from "../components/layout/AppHeader";
 import { GlobalActionConfig } from "../components/layout/AppHeaderContext";
 import { GlobalActions } from "../components/layout/GlobalActions";
 import LoadingFallback from "../components/LoadingFallback";
+import { BasketBotFace } from "../components/shared/BasketBotFace";
 import { FabSpacer } from "../components/shared/FabSpacer";
 import { OverlayAnimation } from "../components/shared/OverlayAnimation";
 import PullToRefresh from "../components/shared/PullToRefresh";
@@ -27,6 +21,12 @@ import { ItemEditorModal } from "../components/shoppinglist/ItemEditorModal";
 import { ShoppingListProvider } from "../components/shoppinglist/ShoppingListProvider";
 import ShoppingListSkeleton from "../components/shoppinglist/ShoppingListSkeleton";
 import { StoreSelector } from "../components/shoppinglist/StoreSelector";
+import { TripDebrief } from "../components/shoppinglist/tripDebrief/TripDebrief";
+import {
+    computeTripFacts,
+    didUserFinishTrip,
+    isTripComplete,
+} from "../components/shoppinglist/tripDebrief/tripRules";
 import { UncheckedItems } from "../components/shoppinglist/UncheckedItems";
 import { useShoppingListContext } from "../components/shoppinglist/useShoppingListContext";
 import {
@@ -81,7 +81,22 @@ const ShoppingListBody: React.FC<ShoppingListBodyProps> = ({
 
     const { openBulkImport } = useBulkImportModal(storeId);
 
-    const { activeItems } = useSnoozePartition(items, showSnoozed);
+    const { user } = useAuth();
+    const { activeItems, currentlySnoozedItemCount } = useSnoozePartition(items, showSnoozed);
+
+    // Noticed during render, not in an effect: the debrief mounts in the same pass that
+    // completes the list, and has to know then whether to play its entrance.
+    const [previousItems, setPreviousItems] = useState(activeItems);
+    const [wasJustFinished, setWasJustFinished] = useState(false);
+    const isComplete = isTripComplete(activeItems);
+    if (activeItems !== previousItems) {
+        setPreviousItems(activeItems);
+        if (!isComplete) {
+            setWasJustFinished(false);
+        } else if (didUserFinishTrip(previousItems, activeItems, user?.id)) {
+            setWasJustFinished(true);
+        }
+    }
 
     const [hasTriggeredClear, setHasTriggeredClear] = useState(false);
     const obliterationTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -167,7 +182,7 @@ const ShoppingListBody: React.FC<ShoppingListBodyProps> = ({
             {activeItems.length === 0 &&
                 (wasJustCleared ? (
                     <TabEmptyState
-                        icon={checkmarkDoneOutline}
+                        illustration={<BasketBotFace className="trip-cleared-robot" />}
                         title="Acquisition complete"
                         body="No remaining targets detected. Go enjoy the illusion of control."
                     />
@@ -192,6 +207,19 @@ const ShoppingListBody: React.FC<ShoppingListBodyProps> = ({
                         />
                     ) : (
                         <UncheckedItems items={displayedUncheckedItems} />
+                    )}
+                    {isComplete && !showUnsureOnly && !hasTriggeredClear && (
+                        <TripDebrief
+                            storeId={storeId}
+                            itemIds={checkedItems.map((item) => item.id)}
+                            facts={computeTripFacts(
+                                checkedItems,
+                                showSnoozed ? 0 : currentlySnoozedItemCount,
+                                user?.id
+                            )}
+                            wasJustFinished={wasJustFinished}
+                            isFadingOut={isObliterating}
+                        />
                     )}
                     {!hasTriggeredClear && (
                         <CheckedItems

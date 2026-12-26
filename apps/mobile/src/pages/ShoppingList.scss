@@ -5,6 +5,13 @@
     padding-top: 0;
 }
 
+// The robot on the "Acquisition complete" screen that follows a strike.
+.trip-cleared-robot {
+    width: 116px;
+    height: 80px;
+    color: var(--ion-color-primary);
+}
+
 .bulk-import-fab {
     margin-right: 70px;
 }
