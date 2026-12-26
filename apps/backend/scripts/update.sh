@@ -93,6 +93,9 @@ unset _CANONICAL_DIR _CANONICAL_SELF
 
 # Defaults that config files may override
 WARMUP_PATHS=()
+# Build into .next-build and swap it in only once it is complete. Needs a next.config that
+# honours NEXT_DIST_DIR and NEXT_SKIP_BUILD_CHECKS, so apps opt in.
+BACKEND_STAGED_BUILD=false
 
 if [ ! -f "$CONFIG_FILE" ]; then
     echo "❌ Config file not found: $CONFIG_FILE"
@@ -354,6 +357,22 @@ cd "$PROJECT_ROOT"
 SWAPFILE_CREATED=false
 SWAPFILE_PATH="/var/tmp/pi-deploy-build.swap"  # /tmp is often tmpfs (RAM-backed); use disk
 
+release_build_swap() {
+    [ "$SWAPFILE_CREATED" = true ] || return 0
+    echo "Removing temporary swapfile..."
+    sudo swapoff "$SWAPFILE_PATH" 2>/dev/null || true
+    sudo rm -f "$SWAPFILE_PATH"
+    SWAPFILE_CREATED=false
+}
+# Also on a failed build, which otherwise leaves 1 GB of swap behind.
+trap release_build_swap EXIT
+
+# Left behind by an earlier interrupted run.
+if [ -f "$SWAPFILE_PATH" ]; then
+    SWAPFILE_CREATED=true
+    release_build_swap
+fi
+
 mem_kb=$(grep MemAvailable /proc/meminfo 2>/dev/null | awk '{print $2}' || echo 0)
 swap_kb=$(grep SwapFree /proc/meminfo 2>/dev/null | awk '{print $2}' || echo 0)
 total_kb=$((mem_kb + swap_kb))
@@ -436,6 +455,48 @@ mark_built() {
     rm -f "$BUILD_CACHE_DIR/building-$1"
 }
 
+# --- staged backend build ---
+
+# Builds the backend without touching the files the running service is using. Lint and type
+# checks are skipped: they belong on the dev machine, and Node has crashed running them on a Pi.
+build_backend() {
+    if [ "$BACKEND_STAGED_BUILD" != true ]; then
+        pnpm build
+        return
+    fi
+    local stage="$BACKEND_DIR/.next-build"
+    mkdir -p "$stage/cache"
+    find "$stage" -mindepth 1 -maxdepth 1 ! -name cache -exec rm -rf {} +
+    # Only the compiler reads this cache, so it can be taken from the live build.
+    if [ ! -d "$stage/cache/webpack" ] && [ -d "$BACKEND_DIR/.next/cache/webpack" ]; then
+        mv "$BACKEND_DIR/.next/cache/webpack" "$stage/cache/webpack"
+    fi
+    if ! NEXT_DIST_DIR=.next-build NEXT_SKIP_BUILD_CHECKS=true pnpm build || [ ! -f "$stage/BUILD_ID" ]; then
+        rm -f "$stage/BUILD_ID"
+        echo -e "${RED}❌ Backend build failed. The previous build was not touched.${NC}"
+        exit 1
+    fi
+}
+
+# Swaps a finished staged build in, keeping the old one for rollback. Call with the service down.
+activate_backend_build() {
+    [ "$BACKEND_STAGED_BUILD" = true ] && [ -f "$BACKEND_DIR/.next-build/BUILD_ID" ] || return 0
+    rm -rf "$BACKEND_DIR/.next-previous"
+    if [ -d "$BACKEND_DIR/.next" ]; then
+        mv "$BACKEND_DIR/.next" "$BACKEND_DIR/.next-previous"
+    fi
+    mv "$BACKEND_DIR/.next-build" "$BACKEND_DIR/.next"
+    echo -e "${GREEN}✓${NC} New build activated"
+}
+
+# Puts the previous build back. Fails when there is no complete one to restore.
+restore_previous_backend_build() {
+    [ -f "$BACKEND_DIR/.next-previous/BUILD_ID" ] || return 1
+    rm -rf "$BACKEND_DIR/.next"
+    mv "$BACKEND_DIR/.next-previous" "$BACKEND_DIR/.next"
+}
+# --- end staged backend build ---
+
 REBUILD_CORE=false
 REBUILD_BACKEND=false
 REBUILD_MOBILE=false
@@ -486,7 +547,7 @@ cd "$BACKEND_DIR"
 if [ "$REBUILD_BACKEND" = true ]; then
     echo "Building backend..."
     begin_build "backend"
-    pnpm build
+    build_backend
     mark_built "backend"
     echo -e "${GREEN}✓${NC} Backend built"
 else
@@ -510,9 +571,7 @@ fi
 
 # Release temporary swap now that all builds are done
 if [ "$SWAPFILE_CREATED" = true ]; then
-    echo "Removing temporary swapfile..."
-    sudo swapoff "$SWAPFILE_PATH" 2>/dev/null || true
-    sudo rm -f "$SWAPFILE_PATH"
+    release_build_swap
     echo -e "${GREEN}✓${NC} Temporary swapfile removed"
     echo ""
 fi
@@ -524,13 +583,14 @@ fi
 echo -e "${BLUE}[6/10] Stopping service...${NC}"
 echo ""
 
-if [ "$SERVICE_STATUS" = "active" ]; then
+if [ "$SERVICE_STATUS" = "active" ] || [ "$SERVICE_STATUS" = "activating" ]; then
     echo "Stopping $SERVICE_NAME..."
     sudo systemctl stop "$SERVICE_NAME"
     echo -e "${GREEN}✓${NC} Service stopped"
 else
     echo "Service was not running, skipping stop"
 fi
+activate_backend_build
 echo ""
 
 # ================================================================
@@ -566,6 +626,8 @@ echo -e "${BLUE}[8/10] Starting service...${NC}"
 echo ""
 
 echo "Starting $SERVICE_NAME..."
+# A service that crash-looped is refused a start until its failure count is cleared.
+sudo systemctl reset-failed "$SERVICE_NAME" 2>/dev/null || true
 sudo systemctl start "$SERVICE_NAME"
 
 echo "Waiting for service to start..."
@@ -606,11 +668,17 @@ if [ "$SERVICE_STATUS" != "active" ]; then
     cd "$PROJECT_ROOT"
     git checkout "$CURRENT_COMMIT"
 
-    echo "Rebuilding previous version..."
+    echo "Restoring previous version..."
+    # The markers name the version being abandoned; without this the next update would skip its build.
+    rm -f "$BUILD_CACHE_DIR/last-build-core" "$BUILD_CACHE_DIR/last-build-backend"
     pnpm install
     pnpm --filter "$CORE_PACKAGE" build
     cd "$BACKEND_DIR"
-    pnpm build
+    if restore_previous_backend_build; then
+        echo -e "${GREEN}✓${NC} Previous build restored"
+    else
+        pnpm build
+    fi
 
     echo "Starting service with previous version..."
     sudo systemctl start "$SERVICE_NAME"

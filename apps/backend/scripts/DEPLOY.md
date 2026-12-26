@@ -87,6 +87,12 @@ script so subsequent app updates use the latest version.
 cd ~/basket-bot/apps/backend/scripts && ./update.sh
 ```
 
+The new build goes into `.next-build` and replaces `.next` only once it is complete, so a failed
+build leaves the running site alone. The replaced build is kept in `.next-previous` for rollback.
+
+A running `update.sh` keeps using the copy it started from, so when the script itself has changed,
+`git pull` before running it.
+
 Or via the hoisted command (it self-re-execs from the local copy):
 
 ```bash
