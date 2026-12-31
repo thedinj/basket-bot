@@ -27,6 +27,16 @@ const EFFORT_BY_TIER: Record<LLMTier, string> = {
     vision: "medium",
 };
 
+/**
+ * Models that reject `output_config.effort` with a 400. Neither is a default any more, but a
+ * user can still have one saved as an override. A deny-list, because every later model accepts
+ * the parameter; the prefix match also covers dated ids such as `claude-haiku-4-5-20251001`.
+ */
+const MODELS_WITHOUT_EFFORT = ["claude-haiku-4-5", "claude-sonnet-4-5"];
+
+const supportsEffort = (model: string): boolean =>
+    !MODELS_WITHOUT_EFFORT.some((prefix) => model.startsWith(prefix));
+
 type ContentBlock =
     | { type: "text"; text: string }
     | { type: "image"; source: { type: "base64"; media_type: string; data: string } };
@@ -63,9 +73,10 @@ export const anthropicProvider: LLMProviderAdapter = {
     async call(request: LLMRequest, context: LLMProviderContext): Promise<LLMResponse> {
         const base = (context.baseUrl ?? "").replace(/\/+$/, "");
 
-        const outputConfig: Record<string, unknown> = {
-            effort: EFFORT_BY_TIER[request.tier],
-        };
+        const outputConfig: Record<string, unknown> = {};
+        if (supportsEffort(request.model)) {
+            outputConfig.effort = EFFORT_BY_TIER[request.tier];
+        }
         if (request.jsonSchema) {
             outputConfig.format = {
                 type: "json_schema",

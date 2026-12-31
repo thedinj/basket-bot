@@ -12,6 +12,7 @@ import {
     createOpenAICompatibleProvider,
     openAICompatibleProvider,
 } from "./openAICompatibleProvider";
+import { getProvider } from "./registry";
 import type { LLMRequest } from "./types";
 
 const request = (overrides: Partial<LLMRequest> = {}): LLMRequest => ({
@@ -353,6 +354,31 @@ describe("anthropicProvider", () => {
         const second = mockFetch(messagesResponse('{"ok":true}'));
         await anthropicProvider.call(request({ tier: "vision" }), anthropicContext);
         expect(sentBody(second).output_config.effort).toBe("medium");
+    });
+
+    it.each(["claude-haiku-4-5", "claude-haiku-4-5-20251001", "claude-sonnet-4-5"])(
+        "omits effort for %s, which rejects it, but still requests JSON",
+        async (model) => {
+            const fetchMock = mockFetch(messagesResponse('{"ok":true}'));
+
+            await anthropicProvider.call(
+                request({ model, tier: "fast", jsonSchema: { type: "object", properties: {} } }),
+                anthropicContext
+            );
+
+            const outputConfig = sentBody(fetchMock).output_config;
+            expect(outputConfig).not.toHaveProperty("effort");
+            expect(outputConfig.format.type).toBe("json_schema");
+        }
+    );
+
+    it("sends effort to the default fast model", async () => {
+        const fetchMock = mockFetch(messagesResponse('{"ok":true}'));
+        const model = getProvider("anthropic").defaultModels.fast;
+
+        await anthropicProvider.call(request({ model, tier: "fast" }), anthropicContext);
+
+        expect(sentBody(fetchMock).output_config.effort).toBe("low");
     });
 
     it("reads the JSON out of the text block", async () => {

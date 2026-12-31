@@ -27,7 +27,7 @@ import type { LLMCatalog } from "@basket-bot/core";
  * model in the vision picker would just produce bad store scans.
  */
 export const LLM_CATALOG: LLMCatalog = {
-    updatedAt: "2026-09-04",
+    updatedAt: "2026-12-31",
     providers: [
         {
             providerId: "openai",
@@ -54,14 +54,14 @@ export const LLM_CATALOG: LLMCatalog = {
         {
             providerId: "anthropic",
             defaultModels: {
-                fast: "claude-haiku-4-5",
+                fast: "claude-haiku-5-5",
                 smart: "claude-opus-5",
                 vision: "claude-opus-5",
             },
             models: [
                 {
-                    id: "claude-haiku-4-5",
-                    label: "Claude Haiku 4.5 (fastest, cheapest)",
+                    id: "claude-haiku-5-5",
+                    label: "Claude Haiku 5.5 (fastest, cheapest)",
                     tiers: ["fast"],
                 },
                 {
